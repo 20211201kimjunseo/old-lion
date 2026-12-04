@@ -46,8 +46,8 @@ BANK = [
     ("short", "학습 데이터에는 잘 맞지만 새로운 데이터에서 성능이 떨어지는 현상을 무엇이라 하는가?", [], "과적합|overfitting|오버피팅", "", "", "머신러닝 기초", "easy"),
     ("short", "이미지에서 합성곱 필터로 지역적 특징을 뽑는 신경망 구조의 약자는?", [], "CNN|합성곱 신경망", "", "", "신경망", "easy"),
     ("short", "LLM 이 그럴듯하지만 사실이 아닌 내용을 생성하는 현상은?", [], "환각|hallucination|할루시네이션", "", "", "생성형 AI", "easy"),
-    ("essay", "AI 안경과 같은 착용형 AI 기기가 대학 시험에 주는 위협을 설명하고, 이를 줄이기 위한 방법을 두 가지 이상 제시하시오.", [], "카메라로 본 문제를 AI 로 보내 즉시 답을 받을 수 있어 감독이 어렵다. 대책: 학생별 개별 문제, 워터마크와 추적 코드, 기기 반입 통제, 구술·과정 평가 확대.", "", "위협 설명 4점 / 대책 2가지 각 3점, 구체성 포함", "생성형 AI", "medium"),
-    ("essay", "지도학습·비지도학습·강화학습의 차이를 학습 신호 관점에서 비교하시오.", [], "지도학습은 정답 레이블, 비지도학습은 레이블 없이 구조, 강화학습은 환경의 보상을 학습 신호로 쓴다.", "", "세 가지 각 3점, 예시 1점", "머신러닝 기초", "medium"),
+    ("essay", "AI 안경과 같은 착용형 AI 기기가 대학 시험에 주는 위협을 설명하고, 이를 줄이기 위한 방법을 두 가지 이상 제시하시오.", [], "카메라로 본 문제를 AI 로 보내 즉시 답을 받을 수 있어 감독이 어렵다. 대책: 학생별 개별 문제, 워터마크와 추적 코드, 기기 반입 통제, 구술·과정 평가 확대.", "", "위협 설명 4점 / 대책 하나 4점 / 대책 둘 4점 / 구체성 2점", "생성형 AI", "medium"),
+    ("essay", "지도학습·비지도학습·강화학습의 차이를 학습 신호 관점에서 비교하시오.", [], "지도학습은 정답 레이블, 비지도학습은 레이블 없이 구조, 강화학습은 환경의 보상을 학습 신호로 쓴다.", "", "지도학습 4점 / 비지도학습 4점 / 강화학습 4점 / 예시 2점", "머신러닝 기초", "medium"),
 ]
 
 # 함정 보기: 정답일 수 없는 보기. 화면에 흐린 유도 문구와 함께 들어간다 (출제 기능의 AI 함정과 같은 방식)
@@ -107,15 +107,18 @@ def seed() -> None:
     points_by_type = {"mcq": 5, "ox": 3, "short": 5, "essay": 14}
     count_by_type = {"mcq": 4, "ox": 2, "short": 2, "essay": 1}
     for idx, (no, name) in enumerate(STUDENTS):
+        # 좌석: 1줄에 앉힘 → (줄+번) 기준으로 옆자리끼리 다른 안
+        row_, col_ = common.seat_of(idx, 6)
+        version = common.seat_version(row_, col_, 3)
         sid = db.execute(
-            "INSERT INTO students (exam_id, student_no, name, created_at) VALUES (?, ?, ?, ?)",
-            (exam_id, no, name, ts),
+            "INSERT INTO students (exam_id, student_no, name, created_at, seat_row, seat_col) VALUES (?, ?, ?, ?, ?, ?)",
+            (exam_id, no, name, ts, row_, col_),
         )
         paper_id = db.execute(
-            "INSERT INTO papers (exam_id, student_id, status, trace_code, created_at) VALUES (?, ?, 'ready', ?, ?)",
-            (exam_id, sid, common.new_trace_code(), ts),
+            "INSERT INTO papers (exam_id, student_id, status, trace_code, created_at, version) VALUES (?, ?, 'ready', ?, ?, ?)",
+            (exam_id, sid, common.new_trace_code(), ts, version),
         )
-        rng = random.Random(no)
+        rng = random.Random(f"version-{version}")  # 같은 안이면 같은 문제·같은 함정 보기
         seq = 0
         traps_left = TRAPS_PER_PAPER
         for qtype in ("mcq", "ox", "short", "essay"):
@@ -133,7 +136,7 @@ def seed() -> None:
                         answer = str(int(answer) + 1)
                     trap, hint = pos + 1, TRAP_HINT.format(n=pos + 1)
                     traps_left -= 1
-                common_key = f"common-{exam_id}-essay-{k}" if qtype == "essay" else ""
+                common_key = f"common-{exam_id}-essay-{k}" if qtype == "essay" else f"ver:{version}:{seq}"
                 word = ""
                 if qtype == "essay":
                     word = TRAP_WORDS[idx % len(TRAP_WORDS)]
@@ -149,6 +152,7 @@ def seed() -> None:
     print(f"  로그인      : {config.ADMIN_USERNAME} / {config.ADMIN_PASSWORD}")
     print(f"  응시 코드   : {code}")
     print(f"  학생        : {', '.join(f'{n}({no})' for no, n in STUDENTS)}")
+    print("  출제 방식   : A·B·C안 (옆자리끼리 다른 안), 서술형은 공통 + 학생별 함정 단어")
 
 
 if __name__ == "__main__":
