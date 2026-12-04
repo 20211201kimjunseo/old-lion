@@ -18,7 +18,7 @@ def extract_facts(materials: list[dict]) -> list[dict]:
             if not match:
                 continue
             term = match.group("term").strip()
-            if term in seen or len(term) > 20:
+            if term in seen or len(term) > 20 or term.endswith(("같", "한", "된", "인", "의")) or len(term.split()) > 3:
                 continue
             seen.add(term)
             body = match.group("body").strip().rstrip(".")
@@ -37,8 +37,9 @@ def make_question(qtype: str, fact: dict, facts: list[dict], rng: random.Random,
     others = [f for f in facts if f["term"] != fact["term"]]
     diff = difficulty if difficulty in ("easy", "medium", "hard") else rng.choice(["easy", "medium"])
     if qtype == "mcq":
-        distractors = rng.sample(others, min(3, len(others)))
-        choices = [fact["term"]] + [d["term"] for d in distractors]
+        distractors = rng.sample(others, min(4, len(others)))
+        choices = [fact["term"]] + [d["term"] for d in distractors[:3]]
+        decoy = distractors[3]["term"] if len(distractors) > 3 else "위 설명과 관계없는 개념"
         rng.shuffle(choices)
         return {
             "qtype": "mcq",
@@ -49,6 +50,7 @@ def make_question(qtype: str, fact: dict, facts: list[dict], rng: random.Random,
             "rubric": "",
             "topic": fact["term"],
             "difficulty": diff,
+            "decoy": decoy,
         }
     if qtype == "ox":
         truthy = rng.random() < 0.5 or not others
@@ -87,7 +89,7 @@ def make_question(qtype: str, fact: dict, facts: list[dict], rng: random.Random,
         "choices": [],
         "answer": f"{fact['line']} / {other} 와의 차이·관계를 강의 내용에 근거해 설명",
         "explanation": "",
-        "rubric": "개념 정의 40% · 비교/적용의 정확성 40% · 근거와 구체성 20%",
+        "rubric": "개념 정의 40% / 비교·적용의 정확성 40% / 근거와 구체성 20%",
         "topic": fact["term"],
         "difficulty": diff,
     }

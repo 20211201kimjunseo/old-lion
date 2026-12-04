@@ -12,8 +12,9 @@ QUESTION_SCHEMA = {
         "rubric": {"type": "string", "description": "서술형 채점 기준 (항목별 배점 포함). 다른 유형은 빈 문자열"},
         "topic": {"type": "string", "description": "다루는 개념 (짧게)"},
         "difficulty": {"type": "string", "enum": ["easy", "medium", "hard"]},
+        "decoy": {"type": "string", "description": "객관식만: 보기에 하나 더 끼워 넣을 '그럴듯하지만 확실히 틀린' 추가 보기. 다른 유형은 빈 문자열"},
     },
-    "required": ["qtype", "prompt", "choices", "answer", "explanation", "rubric", "topic", "difficulty"],
+    "required": ["qtype", "prompt", "choices", "answer", "explanation", "rubric", "topic", "difficulty", "decoy"],
     "additionalProperties": False,
 }
 
@@ -50,7 +51,9 @@ QTYPE_RULES = """문항 유형 규칙
 - ox: 참/거짓이 분명한 진술 하나. answer 는 "O" 또는 "X". 부정문을 꼬아 함정을 만들지 않는다.
 - short(단답형): 답이 한두 단어로 딱 떨어지게. answer 에 정답과 인정할 동의어·영문 표기를 | 로 나열 (예: "과적합|overfitting|오버피팅").
 - essay(서술형): 개념을 상황에 적용·비교·분석하게. answer 에 모범답안, rubric 에 채점 기준을 항목별 점수로 (배점 합이 문항 배점과 같게).
-- choices 는 객관식이 아니면 빈 배열, rubric 은 서술형이 아니면 빈 문자열."""
+- choices 는 객관식이 아니면 빈 배열, rubric 은 서술형이 아니면 빈 문자열.
+- decoy(객관식만): 기존 보기들과 겹치지 않고, 강의자료 기준으로 분명히 틀린 추가 보기 1개. 함정 보기로 쓰이며 정답이 되면 안 된다.
+- 서술형 rubric 은 "기준이름 점수" 형태로 2~4개 항목 (예: "개념 정의 4점 / 사례 적용 4점 / 근거 2점"). 학생 답을 항목별로 채점할 수 있게 구체적으로."""
 
 DIFF_TEXT = {"easy": "쉬움(정의·사실 확인)", "medium": "보통(이해·적용)", "hard": "어려움(분석·종합·여러 개념 연결)", "mixed": "쉬움·보통·어려움을 골고루"}
 LANG_TEXT = {"ko": "한국어", "en": "영어", "mixed": "한국어로 쓰되 전문 용어는 영어를 괄호로 병기"}

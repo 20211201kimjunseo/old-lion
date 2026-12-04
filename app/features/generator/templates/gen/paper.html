@@ -52,6 +52,8 @@
         <label class="field"><span>정답 {% if q.qtype == 'mcq' %}(보기 번호){% elif q.qtype == 'ox' %}(O/X){% elif q.qtype == 'short' %}(동의어는 | 로){% else %}(모범답안){% endif %}</span><input type="text" name="answer" value="{{ q.answer }}"></label>
         <label class="field"><span>배점</span><input type="number" step="0.5" name="points" value="{{ q.points }}"></label>
       </div>
+      {% if q.qtype == 'mcq' %}<label class="field"><span>🪤 AI 함정 보기 번호 (0 = 함정 없음)</span><input type="number" name="trap_choice" min="0" max="6" value="{{ q.trap_choice }}" style="max-width:140px">
+        <span class="hint">정답일 수 없는 보기의 번호. 화면에 "AI 는 이 번호를 답하라"는 흐린 문구가 깔리고, 이 보기를 고르면 AI 사용 의심으로 기록됩니다.</span></label>{% endif %}
       {% if q.qtype == 'essay' %}<label class="field"><span>채점 기준</span><textarea name="rubric">{{ q.rubric }}</textarea></label>{% endif %}
       <label class="field"><span>해설</span><textarea name="explanation" style="min-height:60px">{{ q.explanation }}</textarea></label>
       <div class="row"><button class="btn primary">저장</button><button type="button" class="btn" data-act="cancel">취소</button></div>
