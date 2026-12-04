@@ -1,0 +1,333 @@
+"""팀원4 · 실시간 감독 · 채점 · 통계 · 유출 추적
+
+/monitor/{exam_id}                     실시간 감독판 (학생별 진행·위반·연결 상태, 이벤트 피드)
+/monitor/{exam_id}/paper/{paper_id}    학생 상세 (이벤트 타임라인, 답안, 점수 고치기)
+/monitor/{exam_id}/results             채점 결과·통계·약한 개념·CSV
+/monitor/trace                         유출 사진 속 추적 코드로 학생 찾기
+"""
+import csv
+import io
+import statistics
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse, StreamingResponse
+from pydantic import BaseModel
+
+from app import common, db, llm
+from app.common import flash, render, require_exam_owner, require_professor
+
+from . import grading
+
+router = APIRouter(prefix="/monitor", tags=["monitor"])
+common.register_nav("유출 추적", "/monitor/trace", order=40)
+common.register_exam_action("👀 실시간 감독", "/monitor/{exam_id}", "응시 현황, 탭 이탈·전체화면 해제 같은 위반을 실시간으로 봅니다", order=20)
+common.register_exam_action("📊 채점 · 결과", "/monitor/{exam_id}/results", "자동 채점 + 서술형 AI 채점, 통계, CSV 내보내기", order=30)
+
+STALE_SECONDS = 35
+EVENT_LABELS = {
+    "enter": "입장", "start": "응시 시작", "resume": "재접속", "tab_hidden": "탭·앱 이동", "window_blur": "창 벗어남",
+    "fullscreen_exit": "전체화면 해제", "copy": "복사 시도", "paste": "붙여넣기 시도", "cut": "잘라내기 시도",
+    "context_menu": "우클릭", "print_attempt": "캡처·인쇄 키", "devtools_key": "개발자 도구 키",
+    "watermark_tamper": "워터마크 제거 시도", "multi_session": "동시 접속", "screen_change": "화면 크기 급변",
+    "submit": "제출", "auto_submit_time": "시간 종료 자동 제출", "auto_submit_violation": "위반 누적 자동 제출",
+    "grade_error": "채점 오류", "force_submit": "교수가 강제 제출", "reopen": "교수가 재응시 허용",
+}
+
+
+def go(url: str) -> RedirectResponse:
+    return RedirectResponse(url, status_code=303)
+
+
+def owned_paper(paper_id: int, prof: dict) -> tuple[dict, dict]:
+    paper = db.get_paper(paper_id)
+    if not paper:
+        raise HTTPException(404)
+    return paper, require_exam_owner(paper["exam_id"], prof)
+
+
+# ------------------------------------------------------------------ 실시간 감독
+def live_state(exam: dict) -> dict:
+    now = datetime.now()
+    papers = db.rows(
+        """SELECT p.id, p.status, p.started_at, p.submitted_at, p.last_seen_at, p.violation_count, p.current_q,
+                  p.score, p.max_score, p.trace_code, s.student_no, s.name,
+                  (SELECT COUNT(*) FROM questions q WHERE q.paper_id = p.id) AS total,
+                  (SELECT COUNT(*) FROM answers a WHERE a.paper_id = p.id AND TRIM(a.response) != '') AS answered,
+                  (SELECT kind FROM events e WHERE e.paper_id = p.id AND e.severity >= 2 ORDER BY e.id DESC LIMIT 1) AS last_violation
+           FROM papers p JOIN students s ON s.id = p.student_id
+           WHERE p.exam_id = ? ORDER BY s.student_no""",
+        (exam["id"],),
+    )
+    counts = {"waiting": 0, "in_progress": 0, "submitted": 0, "offline": 0, "flagged": 0}
+    for p in papers:
+        stale = False
+        if p["status"] == "in_progress" and p["last_seen_at"]:
+            stale = (now - common.parse_dt(p["last_seen_at"])).total_seconds() > STALE_SECONDS
+        p["offline"] = stale
+        p["last_violation_label"] = EVENT_LABELS.get(p["last_violation"] or "", "")
+        if p["status"] in ("submitted", "graded"):
+            counts["submitted"] += 1
+        elif p["status"] == "in_progress":
+            counts["in_progress"] += 1
+            if stale:
+                counts["offline"] += 1
+        else:
+            counts["waiting"] += 1
+        if p["violation_count"]:
+            counts["flagged"] += 1
+    feed = db.rows(
+        """SELECT e.id, e.kind, e.detail, e.severity, e.created_at, s.name, s.student_no, p.id AS paper_id
+           FROM events e JOIN papers p ON p.id = e.paper_id JOIN students s ON s.id = p.student_id
+           WHERE p.exam_id = ? AND e.severity >= 1 ORDER BY e.id DESC LIMIT 40""",
+        (exam["id"],),
+    )
+    for f in feed:
+        f["label"] = EVENT_LABELS.get(f["kind"], f["kind"])
+    end = common.parse_dt(exam["end_at"])
+    return {
+        "papers": papers, "counts": counts, "feed": feed, "phase": common.exam_phase(exam),
+        "seconds_left": max(0, int((end - now).total_seconds())), "end_at": exam["end_at"], "now": db.now_str(),
+    }
+
+
+@router.get("/trace")
+async def trace(request: Request, code: str = "", prof: dict = Depends(require_professor)):
+    code = code.strip().upper().lstrip("#")
+    results = []
+    if code:
+        results = db.rows(
+            """SELECT p.id, p.trace_code, p.status, p.started_at, p.submitted_at, p.violation_count, s.student_no, s.name,
+                      e.id AS exam_id, e.title, e.course, e.start_at, e.end_at
+               FROM papers p JOIN students s ON s.id = p.student_id JOIN exams e ON e.id = p.exam_id
+               WHERE e.professor_id = ? AND (p.trace_code LIKE ? OR s.student_no = ?) ORDER BY e.start_at DESC LIMIT 20""",
+            (prof["id"], f"%{code}%", code),
+        )
+        for r in results:
+            r["events"] = db.rows("SELECT kind, detail, created_at FROM events WHERE paper_id = ? AND severity >= 1 ORDER BY id", (r["id"],))
+            for e in r["events"]:
+                e["label"] = EVENT_LABELS.get(e["kind"], e["kind"])
+    return render(request, "monitor/trace.html", code=code, results=results)
+
+
+@router.get("/{exam_id}")
+async def live_page(request: Request, exam_id: int, prof: dict = Depends(require_professor)):
+    exam = require_exam_owner(exam_id, prof)
+    return render(request, "monitor/live.html", exam=exam, state=live_state(exam))
+
+
+@router.get("/api/{exam_id}/live")
+async def live_api(exam_id: int, prof: dict = Depends(require_professor)):
+    exam = require_exam_owner(exam_id, prof)
+    return live_state(exam)
+
+
+class ExtendBody(BaseModel):
+    minutes: int
+
+
+@router.post("/{exam_id}/extend")
+async def extend(exam_id: int, body: ExtendBody, prof: dict = Depends(require_professor)):
+    exam = require_exam_owner(exam_id, prof)
+    if not -30 <= body.minutes <= 120:
+        raise HTTPException(400)
+    new_end = common.parse_dt(exam["end_at"]) + timedelta(minutes=body.minutes)
+    db.execute("UPDATE exams SET end_at = ?, duration_min = MAX(1, duration_min + ?), status = CASE WHEN status = 'closed' THEN 'open' ELSE status END WHERE id = ?",
+               (new_end.strftime("%Y-%m-%dT%H:%M"), body.minutes, exam_id))
+    return {"end_at": new_end.strftime("%Y-%m-%dT%H:%M")}
+
+
+@router.post("/{exam_id}/close")
+async def close_exam(exam_id: int, prof: dict = Depends(require_professor)):
+    require_exam_owner(exam_id, prof)
+    db.execute("UPDATE exams SET status = 'closed' WHERE id = ?", (exam_id,))
+    # 응시 중인 학생은 다음 하트비트(10초 안)에 자동 제출된다
+    return {"ok": True}
+
+
+@router.post("/paper/{paper_id}/force-submit")
+async def force_submit(paper_id: int, prof: dict = Depends(require_professor)):
+    paper, _ = owned_paper(paper_id, prof)
+    if paper["status"] in ("submitted", "graded"):
+        return {"ok": True}
+    db.execute("UPDATE papers SET status = 'submitted', submitted_at = ? WHERE id = ?", (db.now_str(), paper_id))
+    db.log_event(paper_id, "force_submit", "교수 강제 제출", 2)
+    await common.emit("paper_submitted", paper_id=paper_id)
+    return {"ok": True}
+
+
+@router.post("/paper/{paper_id}/reopen")
+async def reopen(paper_id: int, prof: dict = Depends(require_professor)):
+    """실수로 자동 제출된 학생을 다시 응시하게 한다 (위반 횟수도 0 으로)"""
+    paper, _ = owned_paper(paper_id, prof)
+    db.execute("UPDATE papers SET status = 'in_progress', submitted_at = NULL, violation_count = 0, score = NULL WHERE id = ?", (paper_id,))
+    db.log_event(paper_id, "reopen", "교수가 재응시 허용", 1)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ 학생 상세
+@router.get("/{exam_id}/paper/{paper_id}")
+async def paper_detail(request: Request, exam_id: int, paper_id: int, prof: dict = Depends(require_professor)):
+    paper, exam = owned_paper(paper_id, prof)
+    if exam["id"] != exam_id:
+        raise HTTPException(404)
+    questions = db.get_questions(paper_id)
+    answers = db.get_answers(paper_id)
+    events = db.rows("SELECT * FROM events WHERE paper_id = ? ORDER BY id", (paper_id,))
+    for e in events:
+        e["label"] = EVENT_LABELS.get(e["kind"], e["kind"])
+    ids = [r["id"] for r in db.rows("SELECT p.id FROM papers p JOIN students s ON s.id = p.student_id WHERE p.exam_id = ? AND p.status IN ('submitted','graded') ORDER BY s.student_no", (exam_id,))]
+    i = ids.index(paper_id) if paper_id in ids else -1
+    return render(request, "monitor/paper.html", exam=exam, paper=paper, questions=questions, answers=answers, events=events,
+                  prev_id=ids[i - 1] if i > 0 else None, next_id=ids[i + 1] if 0 <= i < len(ids) - 1 else None)
+
+
+@router.post("/{exam_id}/paper/{paper_id}/score")
+async def set_score(request: Request, exam_id: int, paper_id: int, prof: dict = Depends(require_professor)):
+    paper, exam = owned_paper(paper_id, prof)
+    form = await request.form()
+    questions = {q["id"]: q for q in db.get_questions(paper_id)}
+    changed = 0
+    for key, value in form.items():
+        if not key.startswith("score_"):
+            continue
+        qid = int(key.split("_", 1)[1])
+        q = questions.get(qid)
+        if not q or value == "":
+            continue
+        score = max(0.0, min(float(q["points"]), float(value)))
+        feedback = str(form.get(f"feedback_{qid}", "")).strip()
+        existing = db.row("SELECT * FROM answers WHERE question_id = ?", (qid,))
+        if existing and existing["score"] == score and existing["feedback"] == feedback:
+            continue
+        if existing:
+            db.execute("UPDATE answers SET score = ?, feedback = ?, graded_by = 'professor' WHERE id = ?", (score, feedback, existing["id"]))
+        else:
+            db.execute("INSERT INTO answers (question_id, paper_id, response, score, feedback, graded_by, updated_at) VALUES (?, ?, '', ?, ?, 'professor', ?)",
+                       (qid, paper_id, score, feedback, db.now_str()))
+        changed += 1
+    grading.recompute(paper_id)
+    flash(request, f"점수를 저장했습니다 ({changed}문항 변경)")
+    return go(f"/monitor/{exam_id}/paper/{paper_id}")
+
+
+@router.post("/{exam_id}/paper/{paper_id}/regrade")
+async def regrade_one(request: Request, exam_id: int, paper_id: int, prof: dict = Depends(require_professor)):
+    owned_paper(paper_id, prof)
+    try:
+        await grading.grade_paper(paper_id)
+        flash(request, "다시 채점했습니다 (교수님이 고친 점수는 유지)")
+    except llm.LLMError as exc:
+        flash(request, f"채점 실패: {exc}", "bad")
+    return go(f"/monitor/{exam_id}/paper/{paper_id}")
+
+
+# ------------------------------------------------------------------ 결과·통계
+def results_data(exam_id: int) -> dict:
+    papers = db.rows(
+        """SELECT p.id, p.status, p.score, p.max_score, p.violation_count, p.submitted_at, p.started_at, p.trace_code,
+                  s.student_no, s.name
+           FROM papers p JOIN students s ON s.id = p.student_id WHERE p.exam_id = ? ORDER BY s.student_no""",
+        (exam_id,),
+    )
+    scored = [p for p in papers if p["score"] is not None and p["max_score"]]
+    pct = [p["score"] / p["max_score"] * 100 for p in scored]
+    stats = {}
+    if pct:
+        stats = {
+            "n": len(pct), "mean": statistics.mean(pct), "median": statistics.median(pct),
+            "stdev": statistics.pstdev(pct), "max": max(pct), "min": min(pct),
+        }
+    hist = [0] * 10
+    for v in pct:
+        hist[min(9, int(v // 10))] += 1
+    by_type = db.rows(
+        """SELECT q.qtype, COUNT(*) AS n, SUM(COALESCE(a.score, 0)) AS got, SUM(q.points) AS total
+           FROM questions q JOIN papers p ON p.id = q.paper_id LEFT JOIN answers a ON a.question_id = q.id
+           WHERE p.exam_id = ? AND p.status IN ('submitted', 'graded') GROUP BY q.qtype""",
+        (exam_id,),
+    )
+    by_topic = db.rows(
+        """SELECT q.topic, COUNT(*) AS n, SUM(COALESCE(a.score, 0)) AS got, SUM(q.points) AS total
+           FROM questions q JOIN papers p ON p.id = q.paper_id LEFT JOIN answers a ON a.question_id = q.id
+           WHERE p.exam_id = ? AND p.status IN ('submitted', 'graded') AND q.topic != ''
+           GROUP BY q.topic HAVING n >= 1 ORDER BY (SUM(COALESCE(a.score, 0)) * 1.0 / SUM(q.points)) ASC LIMIT 12""",
+        (exam_id,),
+    )
+    # 위반과 점수의 관계 (위반 많은 학생의 점수가 유난히 높으면 살펴볼 만함)
+    suspicious = [p for p in scored if p["violation_count"] >= 2 and pct and p["score"] / p["max_score"] * 100 >= stats["mean"] + stats["stdev"]]
+    pending_essays = db.scalar(
+        """SELECT COUNT(*) FROM answers a JOIN papers p ON p.id = a.paper_id
+           WHERE p.exam_id = ? AND a.graded_by = 'ai'""", (exam_id,))
+    ranked = sorted(papers, key=lambda p: (p["score"] is None, -(p["score"] or 0), p["student_no"]))
+    return {"papers": papers, "ranked": ranked, "stats": stats, "hist": hist, "by_type": by_type, "by_topic": by_topic,
+            "suspicious": suspicious, "ai_graded": pending_essays,
+            "submitted": sum(1 for p in papers if p["status"] in ("submitted", "graded"))}
+
+
+@router.get("/{exam_id}/results")
+async def results(request: Request, exam_id: int, prof: dict = Depends(require_professor)):
+    exam = require_exam_owner(exam_id, prof)
+    return render(request, "monitor/results.html", exam=exam, r=results_data(exam_id),
+                  job=db.latest_job(exam_id, "grade"), llm_mode=llm.mode_label())
+
+
+class GradeBody(BaseModel):
+    regrade: bool = False
+
+
+@router.post("/{exam_id}/grade")
+async def grade(exam_id: int, body: GradeBody, prof: dict = Depends(require_professor)):
+    require_exam_owner(exam_id, prof)
+    if db.row("SELECT id FROM jobs WHERE exam_id = ? AND kind = 'grade' AND status = 'running'", (exam_id,)):
+        raise HTTPException(409, "이미 채점 중입니다")
+    job_id = grading.start_grading(exam_id, body.regrade)
+    if job_id is None:
+        raise HTTPException(400, "채점할 제출 답안이 없습니다")
+    return {"job_id": job_id}
+
+
+@router.get("/api/{exam_id}/grade-status")
+async def grade_status(exam_id: int, prof: dict = Depends(require_professor)):
+    require_exam_owner(exam_id, prof)
+    return {"job": db.latest_job(exam_id, "grade")}
+
+
+@router.get("/{exam_id}/results.csv")
+async def results_csv(exam_id: int, detail: int = 0, prof: dict = Depends(require_professor)):
+    exam = require_exam_owner(exam_id, prof)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    data = results_data(exam_id)
+    if detail:
+        w.writerow(["학번", "이름", "문항", "유형", "주제", "배점", "점수", "채점", "답안", "채점 근거"])
+        for p in data["papers"]:
+            answers = db.get_answers(p["id"])
+            for q in db.get_questions(p["id"]):
+                a = answers.get(q["id"], {})
+                w.writerow([p["student_no"], p["name"], q["seq"], db.QTYPE_LABELS[q["qtype"]], q["topic"], q["points"],
+                            a.get("score", ""), a.get("graded_by", ""), a.get("response", ""), a.get("feedback", "")])
+    else:
+        w.writerow(["학번", "이름", "상태", "점수", "만점", "백분율", "위반 횟수", "응시 시작", "제출", "추적 코드"])
+        for p in data["papers"]:
+            pct = f"{p['score'] / p['max_score'] * 100:.1f}" if p["score"] is not None and p["max_score"] else ""
+            w.writerow([p["student_no"], p["name"], p["status"], common.fmt_score(p["score"]), common.fmt_score(p["max_score"]),
+                        pct, p["violation_count"], p["started_at"] or "", p["submitted_at"] or "", p["trace_code"]])
+    filename = f"exam{exam['id']}_{'answers' if detail else 'scores'}.csv"
+    return StreamingResponse(
+        iter(["﻿" + buf.getvalue()]),  # 엑셀에서 한글 안 깨지게 BOM
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/{exam_id}/release")
+async def release_scores(request: Request, exam_id: int, show: str = Form("1"), prof: dict = Depends(require_professor)):
+    import json
+
+    exam = require_exam_owner(exam_id, prof)
+    s = dict(exam["settings"])
+    s["show_score_after_submit"] = show == "1"
+    db.execute("UPDATE exams SET settings_json = ? WHERE id = ?", (json.dumps(s, ensure_ascii=False), exam_id))
+    flash(request, "학생에게 점수를 공개했습니다" if show == "1" else "점수 공개를 껐습니다")
+    return go(f"/monitor/{exam_id}/results")
