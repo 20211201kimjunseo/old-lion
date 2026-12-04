@@ -45,7 +45,8 @@
   <button data-tab="blueprint">문항 구성</button>
   <button data-tab="materials">강의자료 · 출제 지시</button>
   <button data-tab="students">학생 명단 <span class="chip">{{ s.students }}</span></button>
-  <button data-tab="security">워터마크 · 감독</button>
+  <button data-tab="seats">좌석 배치</button>
+  <button data-tab="security">출제 · 감독 설정</button>
 </div>
 
 <!-- ============================== 개요 -->
@@ -267,8 +268,114 @@
 </section>
 
 <!-- ============================== 워터마크·감독 -->
+
+<!-- ============================== 좌석 배치 -->
+<section class="tab-panel" data-panel="seats">
+  <style>
+    .seat-room { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; overflow-x: auto; }
+    .seat-front { text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 6px; margin-bottom: 14px; letter-spacing: .2em; }
+    .seat-grid { display: grid; gap: 8px; }
+    .seat-cell { min-height: 64px; border: 2px dashed var(--line); border-radius: 10px; padding: 6px 8px; font-size: 12.5px; cursor: pointer; position: relative; background: #fff; user-select: none; }
+    .seat-cell.has { border-style: solid; }
+    .seat-cell.sel { outline: 3px solid var(--brand); outline-offset: 1px; }
+    .seat-cell .nm { font-weight: 700; font-size: 13px; }
+    .seat-cell .no { color: var(--muted); font-size: 11px; }
+    .seat-cell .v { position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 6px; color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 12px; }
+    .seat-cell .pos { position: absolute; right: 7px; bottom: 4px; font-size: 10px; color: #98a2b3; }
+    .vA { background: #2f5bea; } .vB { background: #12a150; } .vC { background: #e07a10; } .vD { background: #8b5cf6; }
+    .seat-cell.has.bA { border-color: #c9d6fb; background: #f5f8ff; } .seat-cell.has.bB { border-color: #bfe8cf; background: #f3fbf6; }
+    .seat-cell.has.bC { border-color: #f6d6b3; background: #fff8f0; } .seat-cell.has.bD { border-color: #dccffd; background: #f8f5ff; }
+    .seat-cell .warn-dot { position: absolute; left: 6px; bottom: 4px; font-size: 10px; color: var(--bad); font-weight: 700; }
+  </style>
+  <div class="grid side">
+    <div>
+      {% if seat_plan.abc and seat_plan.mismatch %}<div class="alert warn">좌석을 바꿔서 <b>{{ seat_plan.mismatch }}명</b>의 시험지 안이 자리와 맞지 않습니다. <a href="/gen/{{ exam.id }}">출제 화면</a>에서 "전부 다시 만들기"를 하면 같은 안을 그대로 재사용해 다시 배정합니다.</div>{% endif %}
+      <div class="seat-room">
+        <div class="seat-front">교 탁 (앞)</div>
+        <div class="seat-grid" id="seat-grid" style="grid-template-columns: repeat({{ seat_plan.cols }}, minmax(96px, 1fr))"></div>
+      </div>
+      <p class="muted" style="font-size:13px;margin-top:10px">학생 칸을 누른 뒤 다른 칸을 누르면 자리를 바꿉니다. 빈 칸으로 옮길 수도 있습니다. {% if seat_plan.abc %}안은 (줄 + 번) 기준이라 좌우·앞뒤 자리는 항상 다른 안입니다.{% endif %}</p>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <h3>좌석 배치</h3>
+        {% if seat_plan.abc %}<div class="row" style="gap:6px;margin-bottom:12px">{% for L in seat_plan.letters %}<span class="chip"><i class="v{{ L }}" style="width:10px;height:10px;border-radius:3px;display:inline-block"></i> {{ L }}안 {{ seat_plan.seats|selectattr('planned', 'equalto', L)|list|length }}명</span>{% endfor %}</div>
+        {% else %}<div class="alert info" style="font-size:13px">지금은 <b>학생별 개별 출제</b> 방식이라 모두 다른 시험지입니다. A·B·C안은 설정 탭에서 바꿀 수 있습니다.</div>{% endif %}
+        <label class="field"><span>한 줄 좌석 수</span><input type="number" id="seat-cols" min="1" max="30" value="{{ settings.seat_cols }}" style="max-width:120px"></label>
+        <div class="row" style="gap:8px">
+          <button class="btn" id="seat-auto">학번 순 자동 배치</button>
+          <button class="btn primary" id="seat-save">자리 저장</button>
+        </div>
+        <p class="hint muted" style="font-size:12px;margin-top:10px">컴퓨터실 좌석 번호대로 맞춰 두면 감독할 때 화면의 안과 자리가 일치하는지 바로 확인할 수 있습니다. 종이 시험지도 이 좌석 순서로 인쇄됩니다.</p>
+      </div>
+    </div>
+  </div>
+  <script>
+  (function () {
+    const plan = {{ seat_plan|tojson }};
+    const grid = document.getElementById("seat-grid");
+    const COUNT = plan.count, ABC = plan.abc, L = "ABCD";
+    let seats = plan.seats.map(s => ({ ...s })), rows = plan.rows, cols = plan.cols, sel = null;
+    const ver = (r, c) => ABC ? L[(r + c) % Math.max(2, COUNT)] : "";
+    function draw() {
+      rows = Math.max(rows, ...seats.map(s => s.row));
+      grid.style.gridTemplateColumns = `repeat(${cols}, minmax(96px, 1fr))`;
+      let html = "";
+      for (let r = 1; r <= rows + 1; r++) for (let c = 1; c <= cols; c++) {
+        const s = seats.find(x => x.row === r && x.col === c), v = ver(r, c);
+        const off = s && ABC && s.current && s.current !== v;
+        html += `<div class="seat-cell ${s ? "has b" + v : ""} ${sel && sel.r === r && sel.c === c ? "sel" : ""}" data-r="${r}" data-c="${c}">
+          ${s ? `<div class="nm">${s.name}</div><div class="no">${s.student_no}</div>` : ""}
+          ${v && s ? `<span class="v v${v}">${v}</span>` : ""}${off ? `<span class="warn-dot">현재 ${s.current}안</span>` : ""}
+          <span class="pos">${r}-${c}</span></div>`;
+      }
+      grid.innerHTML = html;
+    }
+    grid.addEventListener("click", e => {
+      const cell = e.target.closest(".seat-cell"); if (!cell) return;
+      const r = +cell.dataset.r, c = +cell.dataset.c;
+      if (!sel) { if (seats.some(s => s.row === r && s.col === c)) sel = { r, c }; draw(); return; }
+      const a = seats.find(s => s.row === sel.r && s.col === sel.c), b = seats.find(s => s.row === r && s.col === c);
+      if (a) { if (b) { b.row = sel.r; b.col = sel.c; } a.row = r; a.col = c; }
+      sel = null; draw();
+    });
+    document.getElementById("seat-cols").addEventListener("change", e => { cols = Math.max(1, +e.target.value || 1); draw(); });
+    document.getElementById("seat-save").onclick = async () => {
+      try { await api(`/admin/exams/{{ exam.id }}/seats`, { seats: seats.map(s => ({ id: s.id, row: s.row, col: s.col })), cols }); toast("자리를 저장했습니다", "ok"); setTimeout(() => location.reload(), 500); }
+      catch (e) { toast(e.message, "bad"); }
+    };
+    document.getElementById("seat-auto").onclick = async () => {
+      if (!confirm(`한 줄 ${cols}석으로 학번 순 자동 배치합니다. 직접 바꾼 자리는 지워집니다.`)) return;
+      try { await api(`/admin/exams/{{ exam.id }}/seats`, { auto: true, cols }); location.hash = "seats"; location.reload(); } catch (e) { toast(e.message, "bad"); }
+    };
+    draw();
+  })();
+  </script>
+</section>
+
 <section class="tab-panel" data-panel="security">
   <form method="post" action="/admin/exams/{{ exam.id }}/settings" class="grid c2" id="sec-form">
+    <div class="card" style="grid-column: 1 / -1">
+      <h3>🧭 출제 · 채점 방식</h3>
+      <div class="grid c2">
+        <div>
+          <div class="field-label">출제 방식</div>
+          <label class="check"><input type="radio" name="paper_mode" value="abc" {{ 'checked' if settings.paper_mode == 'abc' }}>
+            <div><b>A·B·C안 + 좌석 배치</b> <span class="chip brand">추천</span><small class="muted">난이도가 같은 안을 만들어 옆·앞뒤 자리에 다른 안을 줍니다. 정답표·채점기준이 안 개수만큼만 생깁니다.</small></div></label>
+          <label class="check"><input type="radio" name="paper_mode" value="individual" {{ 'checked' if settings.paper_mode != 'abc' }}>
+            <div><b>학생마다 전부 다르게</b><small class="muted">보안은 가장 강하지만 채점할 답안 기준이 학생 수만큼 생깁니다.</small></div></label>
+          <label class="field"><span>안 개수</span><select name="version_count" style="max-width:160px">{% for n in [2, 3, 4] %}<option value="{{ n }}" {{ 'selected' if settings.version_count == n }}>{{ n }}개 ({{ VERSION_LETTERS[:n]|join('·') }}안)</option>{% endfor %}</select></label>
+        </div>
+        <div>
+          <div class="field-label">채점 방식</div>
+          <label class="check"><input type="radio" name="grading_mode" value="manual" {{ 'checked' if settings.grading_mode == 'manual' }}>
+            <div><b>교수 직접 채점</b> <span class="chip brand">추천</span><small class="muted">객관식·OX·단답은 정답 대조, 서술형은 안별·문항별로 모아 루브릭 체크리스트와 핵심어 표시로 돕습니다. AI 는 점수를 매기지 않습니다.</small></div></label>
+          <label class="check"><input type="radio" name="grading_mode" value="assist" {{ 'checked' if settings.grading_mode == 'assist' }}>
+            <div><b>AI 점수 제안</b><small class="muted">서술형도 AI 가 기준별 점수와 신뢰도를 매기고, 신뢰도가 낮은 답만 검토합니다. 최종 확정은 교수가 합니다.</small></div></label>
+        </div>
+      </div>
+      <button class="btn primary">설정 저장</button>
+    </div>
     <div class="card">
       <h3>🛡️ 워터마크</h3>
       <label class="check"><input type="checkbox" name="watermark_enabled" {{ 'checked' if settings.watermark_enabled }}>
