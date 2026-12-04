@@ -234,6 +234,17 @@ def join_sample_exam(exam: dict, student_no: str, name: str) -> dict | None:
     return db.row("SELECT * FROM papers WHERE id = ?", (pid,))
 
 
+def reset_sample_paper(paper_id: int, student_id: int, name: str) -> None:
+    """예시 시험은 이미 낸 학번으로 다시 들어오면 처음부터 다시 보게 한다 (답·기록을 비우고 새 추적 코드)."""
+    with db.tx() as c:
+        c.execute("DELETE FROM answers WHERE paper_id = ?", (paper_id,))
+        c.execute("DELETE FROM events WHERE paper_id = ?", (paper_id,))
+        c.execute("""UPDATE papers SET status = 'ready', trace_code = ?, started_at = NULL, submitted_at = NULL, last_seen_at = NULL,
+                         violation_count = 0, current_q = 0, score = NULL, max_score = NULL, graded_at = NULL WHERE id = ?""",
+                  (new_trace_code(), paper_id))
+        c.execute("UPDATE students SET name = ? WHERE id = ?", (name, student_id))
+
+
 def current_paper_id(request: Request) -> int | None:
     return request.session.get("paper_id")
 

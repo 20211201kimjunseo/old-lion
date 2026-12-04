@@ -132,6 +132,13 @@ async def enter(request: Request, code: str = Form(...), student_no: str = Form(
         if common.join_sample_exam(exam, student_no, name) is None:
             return fail("예시 시험지가 아직 없습니다. 교수 화면에서 먼저 출제해 주세요")
     student = db.row("SELECT * FROM students WHERE exam_id = ? AND student_no = ?", (exam["id"], student_no))
+    if exam.get("is_sample") and student:
+        # 예시 시험: 이미 제출한 학번(명단의 테스트 학생 포함)이면 그 학번으로 처음부터 다시 응시
+        old = db.row("SELECT * FROM papers WHERE exam_id = ? AND student_id = ?", (exam["id"], student["id"]))
+        if old and old["status"] in ("submitted", "graded"):
+            common.reset_sample_paper(old["id"], student["id"], name)
+            _active_session.pop(old["id"], None)
+            student = db.row("SELECT * FROM students WHERE id = ?", (student["id"],))
     if not student or student["name"].replace(" ", "") != name.replace(" ", ""):
         return fail("명단에서 학번과 이름을 찾지 못했습니다. 감독 교수님께 말씀해 주세요"
                     if not exam.get("is_sample") else "이 학번은 다른 이름으로 이미 응시했습니다. 다른 학번을 넣어 주세요")
@@ -140,7 +147,8 @@ async def enter(request: Request, code: str = Form(...), student_no: str = Form(
         return fail("아직 시험지가 준비되지 않았습니다. 잠시 후 다시 시도하세요")
     if paper["status"] in ("submitted", "graded"):
         request.session["paper_id"] = paper["id"]
-        return RedirectResponse("/exam/done", status_code=303)
+        request.session.pop("exam_token", None)
+        return RedirectResponse("/exam/done?again=1", status_code=303)
 
     phase = common.exam_phase(exam)
     if phase == "after":
@@ -330,4 +338,5 @@ async def done(request: Request):
     total = db.scalar("SELECT COUNT(*) FROM questions WHERE paper_id = ?", (paper["id"],))
     paper = db.get_paper(paper["id"])
     return render(request, "exam/done.html", paper=paper, exam=exam, answered=answered, total=total,
+                  again=request.query_params.get("again") == "1",
                   show_score=exam["settings"]["show_score_after_submit"] and paper["score"] is not None)

@@ -3,8 +3,13 @@
 {% block content %}
 <div class="card pad-lg center" style="max-width:520px;margin:40px auto">
   <div style="color:var(--ok)">{{ icon("check-circle", 56) }}</div>
+  {% if again %}
+  <h1>이미 제출한 학번입니다</h1>
+  <p class="muted">{{ exam.title }} · <b>{{ paper.student_no }} {{ paper.student_name }}</b> 학생은 이미 답안을 냈습니다.<br>시험은 한 번만 볼 수 있습니다. 학번을 잘못 넣었다면 처음으로 돌아가 다시 입력하세요.</p>
+  {% else %}
   <h1>제출했습니다</h1>
   <p class="muted">{{ exam.title }} · {{ paper.student_name }} ({{ paper.student_no }})</p>
+  {% endif %}
   <div class="grid c2" style="margin:20px 0">
     <div class="stat"><div class="label">답한 문항</div><div class="value">{{ answered }} / {{ total }}</div></div>
     <div class="stat"><div class="label">제출 시각</div><div class="value" style="font-size:22px">{{ paper.submitted_at|dt('%H:%M:%S') }}</div></div>
@@ -14,7 +19,7 @@
   {% else %}
   <p class="muted">점수는 교수님이 채점을 확정한 뒤 공개됩니다.</p>
   {% endif %}
-  <a class="btn" href="/">처음으로</a>
+  {% if again %}<a class="btn" href="/exam?code={{ exam.access_code }}">다른 학번으로 입장</a>{% else %}<a class="btn" href="/">처음으로</a>{% endif %}
 </div>
 <script>if (document.fullscreenElement) document.exitFullscreen().catch(() => {});</script>
 {% endblock %}
