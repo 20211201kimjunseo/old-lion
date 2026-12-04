@@ -128,7 +128,7 @@ window.Temporal = (() => {
   }
   function setGhostRate(n, cycle) {
     ghostPerSec = Math.max(1, Math.min(10, +n || 4));
-    ghostCycle = +cycle >= 2 ? Math.min(10, Math.round(+cycle)) : 0;
+    ghostCycle = +cycle >= 2 ? Math.min(120, Math.round(+cycle)) : 0;
   }
 
   function start() {
