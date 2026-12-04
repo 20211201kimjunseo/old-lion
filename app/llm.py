@@ -24,13 +24,21 @@ def is_live() -> bool:
 
 
 def mode_label() -> str:
-    return f"Claude API · {config.LLM_MODEL}" if is_live() else "AI 미연결 · 샘플 모드"
+    if not is_live():
+        return "AI 미연결 · 샘플 모드"
+    via = " (타임리)" if "timely" in config.LLM_BASE_URL else ""
+    return f"Claude · {config.LLM_MODEL}{via}"
 
 
 def client() -> anthropic.AsyncAnthropic:
     global _client
     if _client is None:
-        _client = anthropic.AsyncAnthropic(api_key=config.ANTHROPIC_API_KEY, max_retries=3)
+        # base_url 을 항상 직접 넘긴다 (None 이면 공식 주소). 셸의 ANTHROPIC_BASE_URL 에 끌려가지 않게.
+        _client = anthropic.AsyncAnthropic(
+            api_key=config.ANTHROPIC_API_KEY,
+            base_url=config.LLM_BASE_URL or "https://api.anthropic.com",
+            max_retries=3,
+        )
     return _client
 
 
