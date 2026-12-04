@@ -153,7 +153,7 @@ async def wait(request: Request):
     if paper["status"] in ("submitted", "graded"):
         return RedirectResponse("/exam/done", status_code=303)
     q_count, total = db.blueprint_total(exam["id"])
-    questions = db.rows("SELECT qtype, COUNT(*) AS n, SUM(points) AS pts FROM questions WHERE paper_id = ? GROUP BY qtype", (paper["id"],))
+    questions = db.rows("SELECT qtype, COUNT(*) AS n, SUM(points) AS pts FROM questions WHERE paper_id = ? GROUP BY qtype ORDER BY MIN(seq)", (paper["id"],))
     return render(request, "exam/wait.html", paper=paper, exam=exam, s=exam["settings"], questions=questions,
                   total=sum(q["pts"] for q in questions), start_iso=exam["start_at"], phase=common.exam_phase(exam))
 
