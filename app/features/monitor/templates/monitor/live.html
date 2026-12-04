@@ -44,7 +44,7 @@
   <div class="stat"><div class="label">대기·미입장</div><div class="value" id="c-waiting">-</div></div>
   <div class="stat"><div class="label">응시 중</div><div class="value" style="color:var(--info)" id="c-in">-</div></div>
   <div class="stat"><div class="label">연결 끊김</div><div class="value" style="color:var(--warn)" id="c-off">-</div></div>
-  <div class="stat"><div class="label">위반 있음</div><div class="value" style="color:var(--bad)" id="c-flag">-</div></div>
+  <div class="stat"><div class="label">위반 있음</div><div class="value" style="color:var(--bad)" id="c-flag">-</div><div class="sub">🪤 AI 함정 <b id="c-trap">0</b>명</div></div>
   <div class="stat"><div class="label">제출</div><div class="value" style="color:var(--ok)" id="c-sub">-</div></div>
 </div>
 
@@ -85,7 +85,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 function seatClass(p) {
   if (p.status === "submitted" || p.status === "graded") return "done";
   if (p.offline) return "offline";
-  return p.violation_count >= 3 ? "viol2" : p.violation_count ? "viol" : "";
+  return p.violation_count >= 3 || p.ai_trap ? "viol2" : p.violation_count ? "viol" : "";
 }
 function badge(p) {
   if (p.status === "submitted" || p.status === "graded") return '<span class="chip ok">제출</span>';
@@ -96,13 +96,13 @@ function match(p) {
   const q = document.getElementById("q").value.trim();
   if (q && !(p.name.includes(q) || p.student_no.includes(q))) return false;
   const done = p.status === "submitted" || p.status === "graded";
-  return filter === "all" || (filter === "viol" && p.violation_count) || (filter === "in" && p.status === "in_progress" && !p.offline)
+  return filter === "all" || (filter === "viol" && (p.violation_count || p.ai_trap)) || (filter === "in" && p.status === "in_progress" && !p.offline)
     || (filter === "off" && p.offline) || (filter === "wait" && !done && p.status !== "in_progress") || (filter === "done" && done);
 }
 function render() {
   const c = state.counts;
   document.getElementById("c-waiting").textContent = c.waiting; document.getElementById("c-in").textContent = c.in_progress;
-  document.getElementById("c-off").textContent = c.offline; document.getElementById("c-flag").textContent = c.flagged;
+  document.getElementById("c-off").textContent = c.offline; document.getElementById("c-flag").textContent = c.flagged; document.getElementById("c-trap").textContent = c.ai_trap;
   document.getElementById("c-sub").textContent = c.submitted;
   document.getElementById("board").innerHTML = state.papers.filter(match).map(p => `
     <div class="seat ${seatClass(p)}" data-id="${p.id}">
@@ -111,6 +111,7 @@ function render() {
       <div class="bar"><i style="width:${p.total ? p.answered / p.total * 100 : 0}%"></i></div>
       <div class="meta"><span>${p.answered}/${p.total} 답함${p.status === "in_progress" ? ` · ${p.current_q + 1}번 보는 중` : ""}</span>
         <span style="color:${p.violation_count ? "var(--bad)" : "inherit"};font-weight:${p.violation_count ? 800 : 400}">위반 ${p.violation_count}</span></div>
+      ${p.ai_trap ? `<div class="lastv" style="color:var(--bad);font-weight:800">🪤 AI 함정 보기 ${p.ai_trap}문항 선택</div>` : ""}
       ${p.last_violation_label ? `<div class="lastv">최근: ${esc(p.last_violation_label)}</div>` : ""}
       ${p.score !== null && p.score !== undefined ? `<div class="meta" style="margin-top:4px"><span>점수</span><b>${p.score} / ${p.max_score}</b></div>` : ""}
     </div>`).join("") || '<div class="empty">해당하는 학생이 없습니다</div>';

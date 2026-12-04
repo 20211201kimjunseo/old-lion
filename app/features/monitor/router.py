@@ -23,6 +23,7 @@ router = APIRouter(prefix="/monitor", tags=["monitor"])
 common.register_nav("유출 추적", "/monitor/trace", order=40)
 common.register_exam_action("👀 실시간 감독", "/monitor/{exam_id}", "응시 현황, 탭 이탈·전체화면 해제 같은 위반을 실시간으로 봅니다", order=20)
 common.register_exam_action("📊 채점 · 결과", "/monitor/{exam_id}/results", "자동 채점 + 서술형 AI 채점, 통계, CSV 내보내기", order=30)
+common.register_exam_action("✅ 채점 검토 큐", "/monitor/{exam_id}/review", "AI 가 자신 없어 한 답안만 모아 문항별로 빠르게 확정", order=35)
 
 STALE_SECONDS = 35
 EVENT_LABELS = {
@@ -31,7 +32,7 @@ EVENT_LABELS = {
     "context_menu": "우클릭", "print_attempt": "캡처·인쇄 키", "devtools_key": "개발자 도구 키",
     "watermark_tamper": "워터마크 제거 시도", "multi_session": "동시 접속", "screen_change": "화면 크기 급변",
     "submit": "제출", "auto_submit_time": "시간 종료 자동 제출", "auto_submit_violation": "위반 누적 자동 제출",
-    "grade_error": "채점 오류", "force_submit": "교수가 강제 제출", "reopen": "교수가 재응시 허용",
+    "ai_trap": "🪤 AI 함정 보기 선택", "grade_error": "채점 오류", "force_submit": "교수가 강제 제출", "reopen": "교수가 재응시 허용",
 }
 
 
@@ -54,12 +55,13 @@ def live_state(exam: dict) -> dict:
                   p.score, p.max_score, p.trace_code, s.student_no, s.name,
                   (SELECT COUNT(*) FROM questions q WHERE q.paper_id = p.id) AS total,
                   (SELECT COUNT(*) FROM answers a WHERE a.paper_id = p.id AND TRIM(a.response) != '') AS answered,
+                  (SELECT COUNT(*) FROM events e WHERE e.paper_id = p.id AND e.kind = 'ai_trap') AS ai_trap,
                   (SELECT kind FROM events e WHERE e.paper_id = p.id AND e.severity >= 2 ORDER BY e.id DESC LIMIT 1) AS last_violation
            FROM papers p JOIN students s ON s.id = p.student_id
            WHERE p.exam_id = ? ORDER BY s.student_no""",
         (exam["id"],),
     )
-    counts = {"waiting": 0, "in_progress": 0, "submitted": 0, "offline": 0, "flagged": 0}
+    counts = {"waiting": 0, "in_progress": 0, "submitted": 0, "offline": 0, "flagged": 0, "ai_trap": 0}
     for p in papers:
         stale = False
         if p["status"] == "in_progress" and p["last_seen_at"]:
@@ -76,6 +78,8 @@ def live_state(exam: dict) -> dict:
             counts["waiting"] += 1
         if p["violation_count"]:
             counts["flagged"] += 1
+        if p["ai_trap"]:
+            counts["ai_trap"] += 1
     feed = db.rows(
         """SELECT e.id, e.kind, e.detail, e.severity, e.created_at, s.name, s.student_no, p.id AS paper_id
            FROM events e JOIN papers p ON p.id = e.paper_id JOIN students s ON s.id = p.student_id
@@ -201,7 +205,7 @@ async def set_score(request: Request, exam_id: int, paper_id: int, prof: dict = 
         if existing and existing["score"] == score and existing["feedback"] == feedback:
             continue
         if existing:
-            db.execute("UPDATE answers SET score = ?, feedback = ?, graded_by = 'professor' WHERE id = ?", (score, feedback, existing["id"]))
+            db.execute("UPDATE answers SET score = ?, feedback = ?, graded_by = 'professor', reviewed = 1 WHERE id = ?", (score, feedback, existing["id"]))
         else:
             db.execute("INSERT INTO answers (question_id, paper_id, response, score, feedback, graded_by, updated_at) VALUES (?, ?, '', ?, ?, 'professor', ?)",
                        (qid, paper_id, score, feedback, db.now_str()))
@@ -226,7 +230,8 @@ async def regrade_one(request: Request, exam_id: int, paper_id: int, prof: dict 
 def results_data(exam_id: int) -> dict:
     papers = db.rows(
         """SELECT p.id, p.status, p.score, p.max_score, p.violation_count, p.submitted_at, p.started_at, p.trace_code,
-                  s.student_no, s.name
+                  s.student_no, s.name,
+                  (SELECT COUNT(*) FROM events e WHERE e.paper_id = p.id AND e.kind = 'ai_trap') AS ai_trap
            FROM papers p JOIN students s ON s.id = p.student_id WHERE p.exam_id = ? ORDER BY s.student_no""",
         (exam_id,),
     )
@@ -256,12 +261,15 @@ def results_data(exam_id: int) -> dict:
     )
     # 위반과 점수의 관계 (위반 많은 학생의 점수가 유난히 높으면 살펴볼 만함)
     suspicious = [p for p in scored if p["violation_count"] >= 2 and pct and p["score"] / p["max_score"] * 100 >= stats["mean"] + stats["stdev"]]
+    trapped = [p for p in papers if p["ai_trap"]]
     pending_essays = db.scalar(
         """SELECT COUNT(*) FROM answers a JOIN papers p ON p.id = a.paper_id
-           WHERE p.exam_id = ? AND a.graded_by = 'ai'""", (exam_id,))
+           WHERE p.exam_id = ? AND a.graded_by = 'ai' AND a.reviewed = 0""", (exam_id,))
+    threshold = db.get_exam(exam_id)["settings"]["review_confidence"]
+    review = review_counts(exam_id, threshold)
     ranked = sorted(papers, key=lambda p: (p["score"] is None, -(p["score"] or 0), p["student_no"]))
     return {"papers": papers, "ranked": ranked, "stats": stats, "hist": hist, "by_type": by_type, "by_topic": by_topic,
-            "suspicious": suspicious, "ai_graded": pending_essays,
+            "suspicious": suspicious, "ai_graded": pending_essays, "trapped": trapped, "review": review,
             "submitted": sum(1 for p in papers if p["status"] in ("submitted", "graded"))}
 
 
@@ -331,3 +339,81 @@ async def release_scores(request: Request, exam_id: int, show: str = Form("1"), 
     db.execute("UPDATE exams SET settings_json = ? WHERE id = ?", (json.dumps(s, ensure_ascii=False), exam_id))
     flash(request, "학생에게 점수를 공개했습니다" if show == "1" else "점수 공개를 껐습니다")
     return go(f"/monitor/{exam_id}/results")
+
+
+# ------------------------------------------------------------------ 채점 검토 큐
+# 개별 시험지라 답안이 학생마다 다르다. 교수가 전부 읽지 않도록
+# AI 신뢰도가 기준(review_confidence)보다 낮은 답만 모으고, 같은 문항(공통 서술형)끼리 묶어서 보여 준다.
+REVIEW_BASE = """FROM answers a JOIN questions q ON q.id = a.question_id JOIN papers p ON p.id = a.paper_id
+                 JOIN students s ON s.id = p.student_id
+                 WHERE p.exam_id = ? AND p.status IN ('submitted', 'graded') AND a.reviewed = 0
+                   AND a.graded_by IN ('ai', 'auto') AND a.score IS NOT NULL"""
+
+
+def review_counts(exam_id: int, threshold: float) -> dict:
+    low = db.scalar(f"SELECT COUNT(*) {REVIEW_BASE} AND COALESCE(a.ai_confidence, 0) < ?", (exam_id, threshold)) or 0
+    sure = db.scalar(f"SELECT COUNT(*) {REVIEW_BASE} AND a.graded_by = 'ai' AND COALESCE(a.ai_confidence, 0) >= ?", (exam_id, threshold)) or 0
+    done = db.scalar("""SELECT COUNT(*) FROM answers a JOIN papers p ON p.id = a.paper_id
+                        WHERE p.exam_id = ? AND a.reviewed = 1""", (exam_id,)) or 0
+    return {"low": low, "sure": sure, "done": done}
+
+
+@router.get("/{exam_id}/review")
+async def review_page(request: Request, exam_id: int, show: str = "low", prof: dict = Depends(require_professor)):
+    exam = require_exam_owner(exam_id, prof)
+    threshold = exam["settings"]["review_confidence"]
+    cond = "AND COALESCE(a.ai_confidence, 0) < ?" if show == "low" else "AND a.graded_by = 'ai'"
+    params = (exam_id, threshold) if show == "low" else (exam_id,)
+    items = db.rows(
+        f"""SELECT a.id AS answer_id, a.response, a.score, a.feedback, a.ai_confidence, a.graded_by,
+                   q.id AS question_id, q.seq, q.qtype, q.prompt, q.answer, q.rubric, q.points, q.common_key, q.trap_choice,
+                   p.id AS paper_id, s.student_no, s.name
+            {REVIEW_BASE} {cond}
+            ORDER BY q.qtype = 'essay' DESC, COALESCE(q.common_key, ''), q.seq, COALESCE(a.ai_confidence, 0), s.student_no""",
+        params,
+    )
+    # 공통 문항은 common_key 로, 개별 문항은 문항 하나씩 묶는다
+    groups: dict[str, dict] = {}
+    for it in items:
+        key = it["common_key"] or f"q{it['question_id']}"
+        g = groups.setdefault(key, {"key": key, "common": bool(it["common_key"]), "seq": it["seq"], "qtype": it["qtype"],
+                                    "prompt": it["prompt"], "answer": it["answer"], "rubric": it["rubric"],
+                                    "points": it["points"], "rows": []})
+        g["rows"].append(it)
+    return render(request, "monitor/review.html", exam=exam, groups=list(groups.values()), total=len(items),
+                  threshold=threshold, show=show, counts=review_counts(exam_id, threshold))
+
+
+class ReviewBody(BaseModel):
+    score: float
+    feedback: str | None = None
+
+
+@router.post("/api/answer/{answer_id}/review")
+async def review_answer(answer_id: int, body: ReviewBody, prof: dict = Depends(require_professor)):
+    a = db.row("SELECT a.*, q.points FROM answers a JOIN questions q ON q.id = a.question_id WHERE a.id = ?", (answer_id,))
+    if not a:
+        raise HTTPException(404)
+    paper, exam = owned_paper(a["paper_id"], prof)
+    score = max(0.0, min(float(a["points"]), round(body.score * 2) / 2))
+    changed = score != a["score"]
+    feedback = body.feedback if body.feedback is not None else a["feedback"]
+    db.execute("UPDATE answers SET score = ?, feedback = ?, reviewed = 1, graded_by = ? WHERE id = ?",
+               (score, feedback, "professor" if changed else a["graded_by"], answer_id))
+    grading.recompute(paper["id"])
+    return {"ok": True, "score": score, "changed": changed,
+            "counts": review_counts(exam["id"], exam["settings"]["review_confidence"])}
+
+
+@router.post("/{exam_id}/review/bulk")
+async def review_bulk(request: Request, exam_id: int, prof: dict = Depends(require_professor)):
+    """AI 신뢰도가 기준 이상인 답안을 한 번에 확정"""
+    exam = require_exam_owner(exam_id, prof)
+    ids = [r["answer_id"] for r in db.rows(
+        f"SELECT a.id AS answer_id {REVIEW_BASE} AND a.graded_by = 'ai' AND COALESCE(a.ai_confidence, 0) >= ?",
+        (exam_id, exam["settings"]["review_confidence"]))]
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        db.execute(f"UPDATE answers SET reviewed = 1 WHERE id IN ({','.join('?' * len(chunk))})", tuple(chunk))
+    flash(request, f"신뢰도 높은 채점 {len(ids)}건을 확정했습니다")
+    return go(f"/monitor/{exam_id}/review")
