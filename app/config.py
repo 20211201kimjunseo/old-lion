@@ -31,6 +31,10 @@ SECRET_KEY = env("SECRET_KEY", "dev-secret-change-me")
 DB_PATH = ROOT / env("DB_PATH", "data/oldlion.db")
 
 ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY")
+# 중계 서비스 주소. 타임리(Timely) 연동 키(tgpt_ 로 시작)는 비워 두면 타임리 주소로 보낸다.
+# 셸에 깔린 ANTHROPIC_BASE_URL 과 섞이지 않게 이 앱 전용 이름을 쓴다.
+TIMELY_BASE_URL = "https://hello.timelyai.io/api/v2/chat/direct/anthropic"
+LLM_BASE_URL = env("LLM_BASE_URL") or (TIMELY_BASE_URL if ANTHROPIC_API_KEY.startswith("tgpt_") else "")
 LLM_MODEL = env("LLM_MODEL", "claude-opus-5-5")
 LLM_EFFORT = env("LLM_EFFORT", "high")
 LLM_CONCURRENCY = int(env("LLM_CONCURRENCY", "6"))
