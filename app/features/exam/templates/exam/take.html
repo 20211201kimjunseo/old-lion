@@ -3,7 +3,7 @@
 {% block topbar %}
 <header class="xbar">
   <div class="inner">
-    <div class="title">{{ exam.title }}<small>{{ paper.student_no }} {{ paper.student_name }}</small></div>
+    <div class="title">{{ exam.title }}{% if paper.version %} <span class="chip brand">{{ paper.version }}안</span>{% endif %}<small>{{ paper.student_no }} {{ paper.student_name }}{% if paper.seat_row %} · 좌석 {{ paper.seat_row }}-{{ paper.seat_col }}{% endif %}</small></div>
     <span class="viol" id="viol">위반 {{ paper.violation_count }}{% if s.max_violations %}/{{ s.max_violations }}{% endif %}</span>
     <div class="timer" id="timer">--:--</div>
     <div class="save" id="save">자동 저장됨</div>

@@ -15,7 +15,7 @@
   <div class="card pad-lg">
     <div class="row between">
       <div><small class="muted">{{ exam.course }}</small><h1 class="mb0">{{ exam.title }}</h1></div>
-      <div style="text-align:right"><b>{{ paper.student_name }}</b><br><small class="muted mono">{{ paper.student_no }} · #{{ paper.trace_code }}</small></div>
+      <div style="text-align:right"><b>{{ paper.student_name }}</b>{% if paper.version %} <span class="chip brand">{{ paper.version }}안</span>{% endif %}<br><small class="muted mono">{{ paper.student_no }}{% if paper.seat_row %} · 좌석 {{ paper.seat_row }}-{{ paper.seat_col }}{% endif %} · #{{ paper.trace_code }}</small></div>
     </div>
     <hr>
     <p class="center muted mb0" id="cd-label">{{ '시험 시작까지' if phase == 'before' else '시험이 진행 중입니다' }}</p>
@@ -24,7 +24,8 @@
     {% if exam.description %}<div class="alert info" style="white-space:pre-wrap">{{ exam.description }}</div>{% endif %}
     <h3>응시 규칙</h3>
     <ul class="rules">
-      <li>이 시험지는 <b>{{ paper.student_name }}</b> 학생 전용이며 다른 학생과 문제가 다릅니다.</li>
+      {% if paper.version %}<li>이 시험지는 <b>{{ paper.version }}안</b>입니다. 옆·앞뒤 자리는 다른 안이며, 화면에는 <b>{{ paper.student_name }}</b> 학생 정보가 표시됩니다.{% if paper.seat_row %} 지정 좌석 <b>{{ paper.seat_row }}-{{ paper.seat_col }}</b>에 앉았는지 확인하세요.{% endif %}</li>
+      {% else %}<li>이 시험지는 <b>{{ paper.student_name }}</b> 학생 전용이며 다른 학생과 문제가 다릅니다.</li>{% endif %}
       <li>화면에 학번·이름·추적 코드·현재 시각 워터마크가 표시됩니다. 화면을 촬영·캡처하면 누구의 화면인지 확인됩니다.</li>
       {% if s.require_fullscreen %}<li>시험은 <b>전체화면</b>에서만 진행됩니다. 해제하면 기록됩니다.</li>{% endif %}
       <li>다른 탭·프로그램으로 이동{% if s.block_copy_paste %}, 복사·붙여넣기{% endif %}는 위반으로 기록됩니다.{% if s.max_violations %} <b>{{ s.max_violations }}회</b>가 되면 자동 제출됩니다.{% endif %}</li>
