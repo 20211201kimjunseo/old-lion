@@ -19,18 +19,7 @@
     <small class="muted">시험 시간:</small>
     {% for m in [30, 50, 60, 75, 90, 120] %}<button type="button" class="btn sm" data-min="{{ m }}">{{ m }}분</button>{% endfor %}
   </div>
-  <div class="field">
-    <span>문항 구성 시작점</span>
-    <div class="grid c3">
-      {% for key, p in presets.items() %}
-      <label class="card flat check" style="padding:12px">
-        <input type="radio" name="preset" value="{{ key }}" {{ 'checked' if loop.first }}>
-        <div><b>{{ p.label }}</b>
-          <small>{% for r in p.rows %}{{ QTYPE_LABELS[r[0]] }} {{ r[1] }}{{ ', ' if not loop.last }}{% endfor %}</small></div>
-      </label>
-      {% endfor %}
-    </div>
-  </div>
+  <p class="muted" style="margin:0 0 14px;font-size:13px">문항 수·배점은 만든 뒤 <b>문항 구성</b> 탭에서 정합니다. 처음엔 중간·기말 기본 틀로 채워 둡니다.</p>
   <button class="btn primary lg block">시험 만들기</button>
 </form>
 <script>
