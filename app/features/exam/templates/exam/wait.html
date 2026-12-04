@@ -54,7 +54,7 @@ agree.onchange = tick; setInterval(tick, 500); tick();
 go.onclick = async () => {
   go.disabled = true;
   try {
-    if (FULL && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen().catch(() => {});
+    if (FULL && document.documentElement.requestFullscreen) await Promise.race([document.documentElement.requestFullscreen().catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
     await api("/exam/start", {});
     location.href = "/exam/take";
   } catch (e) { toast(e.message, "bad"); go.disabled = false; }

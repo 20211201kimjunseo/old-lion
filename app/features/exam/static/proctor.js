@@ -33,8 +33,10 @@ window.Proctor = (function () {
   function requestFullscreen() {
     const el = document.documentElement;
     const fn = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (fn) return fn.call(el).catch(() => {});
-    return Promise.resolve();
+    if (!fn) return Promise.resolve();
+    // 브라우저가 응답을 안 주는 경우(일부 모바일·임베드 화면)에도 시험이 멈추지 않게 1.5초 뒤 넘어간다
+    const timeout = new Promise(r => setTimeout(r, 1500));
+    return Promise.race([Promise.resolve(fn.call(el)).catch(() => {}), timeout]);
   }
 
   function bind() {
