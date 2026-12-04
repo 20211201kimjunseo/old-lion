@@ -32,6 +32,7 @@ PRESETS = {
 BOOL_SETTINGS = [
     "watermark_enabled", "watermark_moving", "ai_notice_enabled", "require_fullscreen",
     "block_copy_paste", "one_question_at_a_time", "shuffle_choices", "show_score_after_submit",
+    "ai_trap_enabled", "ai_trap_warn_students", "essay_common",
 ]
 
 
@@ -384,9 +385,11 @@ async def save_settings(request: Request, exam_id: int, prof: dict = Depends(req
     s["ai_notice_text"] = str(form.get("ai_notice_text", "")).strip()[:300] or db.DEFAULT_SETTINGS["ai_notice_text"]
     s["max_violations"] = max(0, min(50, int(form.get("max_violations", 5) or 0)))
     s["allow_late_entry_min"] = max(0, min(600, int(form.get("allow_late_entry_min", 10) or 0)))
+    s["ai_trap_count"] = max(0, min(10, int(form.get("ai_trap_count", 2) or 0)))
+    s["review_confidence"] = round(max(0.5, min(0.95, float(form.get("review_confidence", 0.8) or 0.8))), 2)
     db.execute("UPDATE exams SET settings_json = ?, updated_at = ? WHERE id = ?",
                (json.dumps(s, ensure_ascii=False), db.now_str(), exam_id))
-    flash(request, "워터마크·감독 설정을 저장했습니다")
+    flash(request, "워터마크·감독·함정·채점 설정을 저장했습니다")
     return go(f"/admin/exams/{exam_id}#security")
 
 
