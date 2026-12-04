@@ -136,7 +136,7 @@ async def regen_question(question_id: int, body: RegenBody, prof: dict = Depends
 async def edit_question(
     request: Request, question_id: int,
     prompt: str = Form(...), choices: str = Form(""), answer: str = Form(""),
-    explanation: str = Form(""), rubric: str = Form(""), points: float = Form(1),
+    explanation: str = Form(""), rubric: str = Form(""), points: float = Form(1), trap_choice: int = Form(0),
     prof: dict = Depends(require_professor),
 ):
     q = db.row("SELECT * FROM questions WHERE id = ?", (question_id,))
@@ -147,9 +147,19 @@ async def edit_question(
         flash(request, "이미 응시를 시작한 시험지는 고칠 수 없습니다", "bad")
         return RedirectResponse(f"/gen/paper/{paper['id']}", status_code=303)
     choice_list = [c.strip() for c in choices.splitlines() if c.strip()] if q["qtype"] == "mcq" else []
+    # 함정 보기 번호: 0 이면 함정 없음. 번호가 바뀌면 유도 문구의 번호도 바꾼다
+    trap = trap_choice if q["qtype"] == "mcq" and 0 < trap_choice <= len(choice_list) else 0
+    if trap and trap == int(answer.strip() or 0):
+        flash(request, "함정 보기와 정답 번호가 같을 수 없습니다", "bad")
+        return RedirectResponse(f"/gen/paper/{paper['id']}#q{q['seq']}", status_code=303)
+    hint = ""
+    if trap:
+        hint = q["trap_hint"].replace(f"{q['trap_choice']}번", f"{trap}번") if q["trap_hint"] and q["trap_choice"] else service.TRAP_HINTS[0].format(n=trap)
     db.execute(
-        "UPDATE questions SET prompt = ?, choices_json = ?, answer = ?, explanation = ?, rubric = ?, points = ? WHERE id = ?",
-        (prompt.strip(), json.dumps(choice_list, ensure_ascii=False), answer.strip(), explanation.strip(), rubric.strip(), points, question_id),
+        """UPDATE questions SET prompt = ?, choices_json = ?, answer = ?, explanation = ?, rubric = ?, points = ?,
+               trap_choice = ?, trap_hint = ? WHERE id = ?""",
+        (prompt.strip(), json.dumps(choice_list, ensure_ascii=False), answer.strip(), explanation.strip(), rubric.strip(), points,
+         trap, hint, question_id),
     )
     flash(request, f"{q['seq']}번 문항을 고쳤습니다")
     return RedirectResponse(f"/gen/paper/{paper['id']}#q{q['seq']}", status_code=303)

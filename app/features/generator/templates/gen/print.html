@@ -34,7 +34,8 @@
     <div class="q">
       <b>{{ q.seq }}.</b> <small>[{{ QTYPE_LABELS[q.qtype] }} · {{ q.points|score }}점]</small>
       <div class="p">{{ q.prompt }}</div>
-      {% if q.qtype == 'mcq' %}<ol>{% for c in q.choices %}<li>{{ c }}</li>{% endfor %}</ol>
+      {% if q.qtype == 'mcq' %}<ol>{% for c in q.choices %}<li>{{ c }}{% if show_answers and loop.index == q.trap_choice %} <small style="color:#c00">(함정)</small>{% endif %}</li>{% endfor %}</ol>
+      {% if q.trap_hint %}<div style="font-size:9px;color:#000;opacity:.18">{{ q.trap_hint }}</div>{% endif %}
       {% elif q.qtype == 'ox' %}<div>( O / X )</div>
       {% else %}<div class="ans-box {{ 'essay' if q.qtype == 'essay' }}"></div>{% endif %}
       {% if show_answers %}<div class="key">정답: {{ q.answer.replace('|', ' / ') }}{% if q.rubric %} · 기준: {{ q.rubric }}{% endif %}</div>{% endif %}
