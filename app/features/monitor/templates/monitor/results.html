@@ -31,9 +31,15 @@
 </div>
 {% if r.review.low or r.review.sure %}
 <div class="card review-banner" style="margin-bottom:16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+  {% if r.review.manual %}
+  <div style="flex:1;min-width:260px"><b style="font-size:16px">✅ 직접 채점할 답안 {{ r.review.low }}개</b>
+    <div class="muted" style="margin-top:4px">객관식·OX·단답은 정답 대조가 끝났습니다. 서술형은 "A안 3번"처럼 같은 문항끼리 묶어 두었습니다. 확정 {{ r.review.done }}개.</div></div>
+  <a class="btn primary" href="/monitor/{{ exam.id }}/review">안별 채점 열기 ({{ r.review.low }})</a>
+  {% else %}
   <div style="flex:1;min-width:260px"><b style="font-size:16px">✅ 교수님이 볼 답안은 {{ r.review.low }}개뿐입니다</b>
     <div class="muted" style="margin-top:4px">AI 가 자신 있게 채점한 {{ r.review.sure }}개는 한 번에 확정하고, 애매한 것만 문항별로 모아 봅니다. 확정 {{ r.review.done }}개.</div></div>
   <a class="btn primary" href="/monitor/{{ exam.id }}/review">검토 큐 열기 ({{ r.review.low }})</a>
+  {% endif %}
 </div>{% endif %}
 {% if r.trapped %}
 <div class="alert bad"><b>🪤 AI 함정에 걸린 학생 {{ r.trapped|length }}명</b> — 정답일 수 없는 함정 보기를 골랐거나, 그 학생에게만 지정된 함정 단어가 답안에 있습니다. 근거를 확인해 판단해 주세요:
@@ -70,6 +76,13 @@
   </div>
 </div>
 
+{% if r.by_version|length > 1 %}
+<div class="card" style="margin-bottom:18px"><h3>안별 평균 <small class="muted">차이가 크면 난이도 보정을 검토하세요</small></h3>
+  {% set vmax = (r.by_version|map(attribute='mean')|max) %}{% set vmin = (r.by_version|map(attribute='mean')|min) %}
+  {% for v in r.by_version %}<div class="meter"><span class="nm">{{ v.version }}안 · {{ v.n }}명</span><div class="track"><i style="width:{{ v.mean }}%;background:var(--brand)"></i></div><span class="v">{{ v.mean|round(1) }}</span></div>{% endfor %}
+  {% if vmax - vmin >= 10 %}<div class="alert warn" style="margin:10px 0 0">안별 평균 차이가 {{ (vmax - vmin)|round(1) }}점입니다. 문항 난이도를 비교해 보세요.</div>{% endif %}
+</div>
+{% endif %}
 {% if r.suspicious %}
 <div class="alert warn"><b>살펴볼 학생:</b> 위반 2회 이상이면서 점수가 평균+표준편차보다 높습니다 —
   {% for p in r.suspicious %}<a href="/monitor/{{ exam.id }}/paper/{{ p.id }}">{{ p.name }}({{ p.violation_count }}회)</a>{{ ', ' if not loop.last }}{% endfor %}</div>
@@ -84,11 +97,11 @@
   </div>
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>학번</th><th>이름</th><th>상태</th><th class="num">점수</th><th class="num">백분율</th><th class="num">위반</th><th class="num">AI 함정</th><th>제출</th><th>추적 코드</th><th></th></tr></thead>
+      <thead><tr><th>학번</th><th>이름</th><th>안</th><th>상태</th><th class="num">점수</th><th class="num">백분율</th><th class="num">위반</th><th class="num">AI 함정</th><th>제출</th><th>추적 코드</th><th></th></tr></thead>
       <tbody>
       {% for p in r.ranked %}
         <tr>
-          <td class="mono">{{ p.student_no }}</td><td>{{ p.name }}</td>
+          <td class="mono">{{ p.student_no }}</td><td>{{ p.name }}</td><td>{% if p.version %}<span class="chip brand">{{ p.version }}</span>{% endif %}</td>
           <td>{% if p.status == 'graded' %}<span class="chip ok">채점 완료</span>{% elif p.status == 'submitted' %}<span class="chip warn">채점 대기</span>{% elif p.status == 'in_progress' %}<span class="chip info">응시 중</span>{% else %}<span class="chip">미응시</span>{% endif %}</td>
           <td class="num"><b>{{ p.score|score }}</b> / {{ p.max_score|score }}</td>
           <td class="num">{{ ((p.score / p.max_score * 100)|round(1)) if p.score is not none and p.max_score else '-' }}</td>

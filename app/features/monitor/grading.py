@@ -153,6 +153,10 @@ def recompute(paper_id: int) -> tuple[float, float]:
 
 
 async def grade_paper(paper_id: int, use_ai: bool = True) -> None:
+    paper = db.get_paper(paper_id)
+    exam = db.get_exam(paper["exam_id"]) if paper else None
+    if exam and exam["settings"].get("grading_mode", "manual") != "assist":
+        use_ai = False  # 교수 직접 채점: 서술형은 점수를 비워 두고 검토 큐로
     questions = db.get_questions(paper_id)
     answers = db.get_answers(paper_id)
     essays = []
