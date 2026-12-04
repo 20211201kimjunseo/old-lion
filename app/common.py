@@ -54,6 +54,7 @@ templates.env.filters["dt"] = fmt_dt
 templates.env.filters["score"] = fmt_score
 templates.env.globals["QTYPE_LABELS"] = db.QTYPE_LABELS
 templates.env.globals["SITE_NAME"] = config.SITE_NAME
+templates.env.globals["SAMPLE_CODE"] = "SAMPLE"
 templates.env.globals["SITE_TAGLINE"] = config.SITE_TAGLINE
 templates.env.globals["DIFFICULTY_LABELS"] = db.DIFFICULTY_LABELS
 
@@ -184,9 +185,53 @@ def require_exam_owner(exam_id: int, prof: dict) -> dict:
     from fastapi import HTTPException
 
     exam = db.get_exam(exam_id)
-    if not exam or exam["professor_id"] != prof["id"]:
+    # 예시 시험은 모든 교수가 함께 본다 (내 시험이 아니어도 열람·체험 가능)
+    if not exam or (exam["professor_id"] != prof["id"] and not exam.get("is_sample")):
         raise HTTPException(404, "시험을 찾을 수 없습니다")
     return exam
+
+
+# ---------- 예시 시험 ----------
+SAMPLE_CODE = "SAMPLE"   # 예시 시험 응시 코드 (누구나 체험)
+
+
+def join_sample_exam(exam: dict, student_no: str, name: str) -> dict | None:
+    """예시 시험은 명단에 없어도 들어올 수 있다. 학생을 만들고, 이미 만들어 둔 같은 안의 시험지를
+    그대로 복사해 준다 (AI 를 다시 부르지 않아 바로 응시 가능). 복사할 시험지가 없으면 None."""
+    ts = db.now_str()
+    student = db.row("SELECT * FROM students WHERE exam_id = ? AND student_no = ?", (exam["id"], student_no))
+    if student is None:
+        cols = int(exam["settings"].get("seat_cols") or 6)
+        n = db.scalar("SELECT COUNT(*) FROM students WHERE exam_id = ?", (exam["id"],)) or 0
+        row, col = seat_of(n, cols)
+        sid = db.execute("INSERT INTO students (exam_id, student_no, name, created_at, seat_row, seat_col) VALUES (?, ?, ?, ?, ?, ?)",
+                         (exam["id"], student_no, name, ts, row, col))
+        student = db.row("SELECT * FROM students WHERE id = ?", (sid,))
+    paper = db.row("SELECT * FROM papers WHERE exam_id = ? AND student_id = ?", (exam["id"], student["id"]))
+    if paper and db.scalar("SELECT COUNT(*) FROM questions WHERE paper_id = ?", (paper["id"],)):
+        return paper
+    count = int(exam["settings"].get("version_count") or 3)
+    want = seat_version(student["seat_row"] or 1, student["seat_col"] or 1, count)
+    tmpl = db.row("""SELECT p.id, p.version FROM papers p WHERE p.exam_id = ? AND p.student_id != ? AND p.version = ?
+                       AND EXISTS (SELECT 1 FROM questions q WHERE q.paper_id = p.id) ORDER BY RANDOM() LIMIT 1""",
+                  (exam["id"], student["id"], want)) or db.row(
+        """SELECT p.id, p.version FROM papers p WHERE p.exam_id = ? AND p.student_id != ?
+             AND EXISTS (SELECT 1 FROM questions q WHERE q.paper_id = p.id) ORDER BY RANDOM() LIMIT 1""",
+        (exam["id"], student["id"]))
+    if not tmpl:
+        return None
+    with db.tx() as c:
+        if paper:
+            c.execute("DELETE FROM papers WHERE id = ?", (paper["id"],))
+        cur = c.execute("INSERT INTO papers (exam_id, student_id, status, trace_code, created_at, version) VALUES (?, ?, 'ready', ?, ?, ?)",
+                        (exam["id"], student["id"], new_trace_code(), ts, tmpl["version"]))
+        pid = cur.lastrowid
+        c.execute("""INSERT INTO questions (paper_id, seq, qtype, prompt, choices_json, answer, explanation, rubric, points, topic,
+                         difficulty, trap_choice, trap_hint, common_key, trap_word, source)
+                     SELECT ?, seq, qtype, prompt, choices_json, answer, explanation, rubric, points, topic,
+                         difficulty, trap_choice, trap_hint, common_key, trap_word, source FROM questions WHERE paper_id = ?""",
+                  (pid, tmpl["id"]))
+    return db.row("SELECT * FROM papers WHERE id = ?", (pid,))
 
 
 def current_paper_id(request: Request) -> int | None:
