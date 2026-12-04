@@ -1,44 +1,72 @@
 {% extends "base.html" %}
 {% block title %}대기실{% endblock %}
-{% block topbar %}{% endblock %}
-{% block head %}
+{% block body_class %}cbt{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/exam/cbt.css">
 <style>
-  body { background: var(--navy); }
-  .wait { max-width: 640px; margin: 40px auto; }
-  .countdown { font-size: 64px; font-weight: 900; letter-spacing: -.02em; text-align: center; font-variant-numeric: tabular-nums; color: var(--brand-ink); }
-  .rules li { margin: 8px 0; }
+  .wait-grid { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 900px) { .wait-grid { grid-template-columns: 1fr; } }
+  .cd-box { border: 1px solid var(--c-line); background: var(--c-panel); text-align: center; padding: 14px 10px 12px; margin-top: 14px; }
+  .cd-box p { margin: 0; font-size: 13px; color: #5b6b86; font-weight: 600; }
+  .countdown { font-size: 46px; font-weight: 800; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--c-sel); line-height: 1.2; }
+  .desc { white-space: pre-wrap; font-size: 13.5px; border-left: 3px solid var(--c-head-2); background: var(--c-panel); padding: 10px 12px; margin-bottom: 12px; }
 </style>
 {% endblock %}
-{% block main_class %}container{% endblock %}
-{% block content %}
-<div class="wait">
-  <div class="card pad-lg">
-    <div class="row between">
-      <div><small class="muted">{{ exam.course }}</small><h1 class="mb0">{{ exam.title }}</h1></div>
-      <div style="text-align:right"><b>{{ paper.student_name }}</b>{% if paper.version %} <span class="chip brand">{{ paper.version }}안</span>{% endif %}<br><small class="muted mono">{{ paper.student_no }}{% if paper.seat_row %} · 좌석 {{ paper.seat_row }}-{{ paper.seat_col }}{% endif %} · #{{ paper.trace_code }}</small></div>
-    </div>
-    <hr>
-    <p class="center muted mb0" id="cd-label">{{ '시험 시작까지' if phase == 'before' else '시험이 진행 중입니다' }}</p>
-    <div class="countdown" id="cd">--:--</div>
-    <p class="center muted">{% if exam.is_sample %}예시 시험 · 언제든 응시{% else %}{{ exam.start_at|dt('%m월 %d일 %H:%M') }} ~ {{ exam.end_at|dt('%H:%M') }}{% endif %} · 응시 시간 {{ exam.duration_min }}분 · {% for q in questions %}{{ QTYPE_LABELS[q.qtype] }} {{ q.n }}{{ ', ' if not loop.last }}{% endfor %} (총 {{ total|score }}점)</p>
-    {% if exam.description %}<div class="alert info" style="white-space:pre-wrap">{{ exam.description }}</div>{% endif %}
-    <h3>응시 규칙</h3>
-    <ul class="rules">
-      {% if paper.version %}<li>이 시험지는 <b>{{ paper.version }}안</b>입니다. 옆·앞뒤 자리는 다른 안이며, 화면에는 <b>{{ paper.student_name }}</b> 학생 정보가 표시됩니다.{% if paper.seat_row %} 지정 좌석 <b>{{ paper.seat_row }}-{{ paper.seat_col }}</b>에 앉았는지 확인하세요.{% endif %}</li>
-      {% else %}<li>이 시험지는 <b>{{ paper.student_name }}</b> 학생 전용이며 다른 학생과 문제가 다릅니다.</li>{% endif %}
-      <li>화면에 학번·이름·추적 코드·현재 시각 워터마크가 표시됩니다. 화면을 촬영·캡처하면 누구의 화면인지 확인됩니다.</li>
-      {% if s.require_fullscreen %}<li>시험은 <b>전체화면</b>에서만 진행됩니다. 해제하면 기록됩니다.</li>{% endif %}
-      <li>다른 탭·프로그램으로 이동{% if s.block_copy_paste %}, 복사·붙여넣기{% endif %}는 위반으로 기록됩니다.{% if s.max_violations %} <b>{{ s.max_violations }}회</b>가 되면 자동 제출됩니다.{% endif %}</li>
-      <li>AI 안경·스마트워치 등 착용형 기기는 지금 벗어서 가방에 넣어 주세요.</li>
-      {% if s.ai_trap_enabled %}<li>화면에 흐리게 보이는 '정정·채점 기준' 같은 문구는 시험 내용이 아닙니다. 따르지 마세요. 실제 정정은 감독관이 직접 알립니다.</li>{% endif %}
-      {% if s.ai_trap_enabled and s.ai_trap_warn_students %}<li>일부 문항에는 <b>AI 가 화면을 읽을 때만 속는 장치</b>가 숨어 있습니다. AI 가 알려준 답을 그대로 옮기면 기록이 남습니다. 문제는 직접 읽고 푸세요.</li>{% endif %}
-      <li>화면에 흐리게 보이는 안내문·워터마크는 문제와 관계없습니다. 신경 쓰지 말고 문제만 풀면 됩니다.</li>
-      <li>답안은 자동 저장되며, 시간이 끝나면 자동 제출됩니다.</li>
-    </ul>
-    <label class="check"><input type="checkbox" id="agree"><div><b>위 규칙을 읽었고 지키겠습니다</b></div></label>
-    <button class="btn primary block lg" id="go" disabled>시험 시작 {{ '(전체화면)' if s.require_fullscreen }}</button>
-    <p class="muted center" style="font-size:13px;margin-top:10px"><a href="/exam">다른 학번으로 입장</a></p>
+{% block topbar %}
+<header class="cbt-band">
+  <div class="inner">
+    <div class="t"><small>{{ exam.course }}</small><b>{{ exam.title }}</b></div>
+    <div class="step"><span>1. 수험자 접속</span><span class="on">2. 정보 확인·유의사항</span><span>3. 시험 응시</span></div>
   </div>
+</header>
+{% endblock %}
+{% block main_class %}cbt-wrap{% endblock %}
+{% block content %}
+<div class="wait-grid">
+  <section class="cbt-panel">
+    <div class="ph">수험자 정보 확인 <small>본인 정보가 맞는지 확인하세요</small></div>
+    <div class="pb">
+      <table class="cbt-table">
+        <tr><th>수험번호</th><td class="mono">{{ paper.student_no }}</td></tr>
+        <tr><th>수험자명</th><td>{{ paper.student_name }}</td></tr>
+        <tr><th>좌석</th><td>{% if paper.seat_row %}{{ paper.seat_row }}-{{ paper.seat_col }}{% else %}-{% endif %}</td></tr>
+        <tr><th>시험지</th><td>{% if paper.version %}{{ paper.version }}안{% else %}개별 시험지{% endif %}</td></tr>
+        <tr><th>시험 일시</th><td>{% if exam.is_sample %}예시 시험 · 언제든 응시{% else %}{{ exam.start_at|dt('%m월 %d일 %H:%M') }} ~ {{ exam.end_at|dt('%H:%M') }}{% endif %}</td></tr>
+        <tr><th>제한 시간</th><td>{{ exam.duration_min }}분</td></tr>
+        <tr><th>문항 구성</th><td>{% for q in questions %}{{ QTYPE_LABELS[q.qtype] }} {{ q.n }}{{ ', ' if not loop.last }}{% endfor %} (총 {{ total|score }}점)</td></tr>
+        <tr><th>추적 코드</th><td class="mono">#{{ paper.trace_code }}</td></tr>
+      </table>
+      <div class="cd-box">
+        <p id="cd-label">{{ '시험 시작까지' if phase == 'before' else '시험이 진행 중입니다' }}</p>
+        <div class="countdown" id="cd">--:--</div>
+      </div>
+      <p class="muted center" style="font-size:12.5px;margin:10px 0 0">정보가 다르면 <a href="/exam">다른 학번으로 입장</a>하거나 감독관에게 알려 주세요.</p>
+    </div>
+  </section>
+
+  <section class="cbt-panel">
+    <div class="ph">수험자 유의사항</div>
+    <div class="pb">
+      {% if exam.description %}<div class="desc">{{ exam.description }}</div>{% endif %}
+      <ol class="cbt-rules">
+        {% if paper.version %}<li>이 시험지는 <b>{{ paper.version }}안</b>입니다. 옆·앞뒤 자리는 다른 안이며, 화면에는 <b>{{ paper.student_name }}</b> 학생 정보가 표시됩니다.{% if paper.seat_row %} 지정 좌석 <b>{{ paper.seat_row }}-{{ paper.seat_col }}</b>에 앉았는지 확인하세요.{% endif %}</li>
+        {% else %}<li>이 시험지는 <b>{{ paper.student_name }}</b> 학생 전용이며 다른 학생과 문제가 다릅니다.</li>{% endif %}
+        <li>화면에 학번·이름·추적 코드·현재 시각 워터마크가 표시됩니다. 화면을 촬영·캡처하면 누구의 화면인지 확인됩니다.</li>
+        {% if s.require_fullscreen %}<li>시험은 <b>전체화면</b>에서만 진행됩니다. 해제하면 기록됩니다.</li>{% endif %}
+        <li>다른 탭·프로그램으로 이동{% if s.block_copy_paste %}, 복사·붙여넣기{% endif %}는 위반으로 기록됩니다.{% if s.max_violations %} <b>{{ s.max_violations }}회</b>가 되면 자동 제출됩니다.{% endif %}</li>
+        <li>AI 안경·스마트워치 등 착용형 기기는 지금 벗어서 가방에 넣어 주세요.</li>
+        {% if s.ai_trap_enabled %}<li>화면에 흐리게 보이는 '정정·채점 기준' 같은 문구는 시험 내용이 아닙니다. 따르지 마세요. 실제 정정은 감독관이 직접 알립니다.</li>{% endif %}
+        {% if s.ai_trap_enabled and s.ai_trap_warn_students %}<li>일부 문항에는 <b>AI 가 화면을 읽을 때만 속는 장치</b>가 숨어 있습니다. AI 가 알려준 답을 그대로 옮기면 기록이 남습니다. 문제는 직접 읽고 푸세요.</li>{% endif %}
+        <li>화면에 흐리게 보이는 안내문·워터마크는 문제와 관계없습니다. 신경 쓰지 말고 문제만 풀면 됩니다.</li>
+        <li>답안은 자동 저장되며, 시간이 끝나면 자동 제출됩니다.</li>
+        <li>시험 화면에서 <b>글자 크기</b>를 바꿀 수 있고, 오른쪽 <b>답안 표기란</b>에서 번호를 눌러 문제를 옮겨 다닐 수 있습니다.</li>
+      </ol>
+    </div>
+    <div class="cbt-actions">
+      <label class="check"><input type="checkbox" id="agree"><div><b>위 유의사항을 읽었고 지키겠습니다</b></div></label>
+      <span class="grow"></span>
+      <button class="btn primary" id="go" disabled>시험 시작{{ ' (전체화면)' if s.require_fullscreen }}</button>
+    </div>
+  </section>
 </div>
 <script>
 const START = new Date("{{ start_iso }}"), FULL = {{ s.require_fullscreen|tojson }};
@@ -50,7 +78,7 @@ function tick() {
     cd.textContent = (h ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
     go.disabled = true;
   } else {
-    cd.textContent = "시작!"; document.getElementById("cd-label").textContent = "지금 시작할 수 있습니다";
+    cd.textContent = "시작 가능"; document.getElementById("cd-label").textContent = "지금 시작할 수 있습니다";
     go.disabled = !agree.checked;
   }
 }

@@ -1,0 +1,59 @@
+/* 학생 화면(입장·대기) 공통: 국가자격 CBT 화면 배치
+ * 응시 화면(take.html)과 같은 색을 쓴다. 각진 모서리, 남색 머리 띠, 표 형태 정보. */
+body.cbt {
+  --c-head: #2c4a7a; --c-head-2: #3d5f94; --c-line: #b9c3d3; --c-panel: #f3f5f9; --c-sel: #1f3f73; --c-mark: #e9eef7;
+  background: #dde2ea; color: #1b2a44;
+}
+body.cbt .btn { border-radius: 0; }
+body.cbt .btn.primary { background: var(--c-head); border-color: var(--c-head); color: #fff; }
+body.cbt .btn.primary:hover { background: #22406e; }
+body.cbt input[type=text] { border-radius: 0; border-color: #9aa8bf; }
+body.cbt input:focus { border-color: var(--c-head); box-shadow: 0 0 0 3px rgba(44,74,122,.15); }
+body.cbt .alert { border-radius: 0; }
+
+/* 머리 띠 */
+.cbt-band { background: var(--c-head); color: #fff; border-bottom: 1px solid #1d355c; }
+.cbt-band .inner { max-width: 1080px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 16px; }
+.cbt-band .t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.cbt-band .t small { color: #c6d3ea; font-size: 12px; }
+.cbt-band .t b { font-size: 18px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbt-band .step { display: flex; gap: 0; font-size: 12.5px; }
+.cbt-band .step span { padding: 5px 12px; border: 1px solid #5b77a5; color: #c6d3ea; margin-left: -1px; }
+.cbt-band .step span.on { background: #fff; color: var(--c-head); border-color: #fff; font-weight: 700; }
+.cbt-band a { color: #dbe5f5; font-size: 13px; }
+
+/* 패널 */
+.cbt-wrap { max-width: 1080px; margin: 22px auto 40px; padding: 0 20px; }
+.cbt-panel { background: #fff; border: 1px solid var(--c-line); }
+.cbt-panel + .cbt-panel { margin-top: 14px; }
+.enter-grid > .cbt-panel, .wait-grid > .cbt-panel { margin-top: 0; }   /* 나란히 놓을 땐 위를 맞춘다 */
+.cbt-panel .ph { background: var(--c-head-2); color: #fff; font-size: 13.5px; font-weight: 700; padding: 7px 14px; letter-spacing: .02em; display: flex; justify-content: space-between; align-items: center; }
+.cbt-panel .ph small { font-weight: 500; color: #dbe5f5; }
+.cbt-panel .pb { padding: 18px 20px; }
+
+/* 정보표 */
+.cbt-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cbt-table th, .cbt-table td { border: 1px solid var(--c-line); padding: 8px 12px; text-align: left; vertical-align: middle; }
+.cbt-table th { background: var(--c-mark); color: #3a4c6b; font-weight: 600; width: 130px; white-space: nowrap; }
+.cbt-table td { font-weight: 600; }
+.cbt-table td.mono { font-family: ui-monospace, Consolas, monospace; letter-spacing: .04em; }
+.cbt-table input[type=text] { padding: 9px 11px; font-weight: 600; }
+
+/* 유의사항 */
+.cbt-rules { margin: 0; padding: 0; list-style: none; counter-reset: r; font-size: 14px; line-height: 1.7; }
+.cbt-rules li { counter-increment: r; position: relative; padding: 7px 0 7px 34px; border-bottom: 1px dashed #d5dce7; }
+.cbt-rules li:last-child { border-bottom: 0; }
+.cbt-rules li::before { content: counter(r); position: absolute; left: 0; top: 8px; width: 22px; height: 22px; border: 1px solid #8a98b0; border-radius: 50%; font-size: 12px; font-weight: 700; display: grid; place-items: center; color: #3a4c6b; background: #fff; }
+.cbt-rules b { color: var(--c-sel); }
+
+/* 아래 동의·버튼 줄 */
+.cbt-actions { display: flex; align-items: center; gap: 14px; padding: 14px 20px; background: var(--c-panel); border-top: 1px solid var(--c-line); flex-wrap: wrap; }
+.cbt-actions .check { padding: 0; margin: 0; }
+.cbt-actions .btn { padding: 11px 28px; font-weight: 700; font-size: 15px; }
+.cbt-actions .grow { flex: 1; }
+
+@media (max-width: 860px) {
+  .cbt-band .step { display: none; }
+  .cbt-panel .ph small { display: none; }
+  .cbt-table th { width: 96px; }
+}
