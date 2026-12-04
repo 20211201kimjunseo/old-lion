@@ -267,7 +267,7 @@ async def save_answer(request: Request, body: AnswerBody):
     if datetime.now() > deadline(paper, exam) + timedelta(seconds=GRACE_SECONDS):
         await submit_paper(paper["id"], "auto_submit_time")
         raise HTTPException(409, "시험 시간이 끝나 자동 제출되었습니다")
-    q = db.row("SELECT seq, qtype, trap_choice FROM questions WHERE id = ? AND paper_id = ?", (body.question_id, paper["id"]))
+    q = db.row("SELECT seq, qtype, trap_choice, answer, swap_answer FROM questions WHERE id = ? AND paper_id = ?", (body.question_id, paper["id"]))
     if not q:
         raise HTTPException(404)
     existing = db.row("SELECT * FROM answers WHERE question_id = ?", (body.question_id,))
@@ -277,6 +277,12 @@ async def save_answer(request: Request, body: AnswerBody):
         ghost = body.question_id in common.ghost_ids(paper["id"], db.get_questions(paper["id"]), exam["settings"])
         db.log_event(paper["id"], "ai_trap", f"{q['seq']}번 문항에서 함정 보기 {q['trap_choice']}번 선택"
                      + (" (가짜 문제 프레임 문항)" if ghost else ""), 2)
+    # 단어 바꾸기: 사진 한 장에 찍히는 '바뀐 문제'의 정답을 골랐다 (원래 문제 정답과 다를 때만)
+    swap = (q["qtype"] == "mcq" and q["swap_answer"] and q["swap_answer"] != q["answer"]
+            and body.response.strip() == q["swap_answer"])
+    if swap and (not existing or existing["response"] != body.response):
+        db.log_event(paper["id"], "ai_trap", f"{q['seq']}번 문항에서 바뀐 문제의 답 {q['swap_answer']}번 선택 "
+                     "(화면 사진 속 바뀐 단어로 푼 것으로 의심)", 2)
     flagged = int(body.flagged) if body.flagged is not None else (existing["flagged"] if existing else 0)
     if existing:
         db.execute("UPDATE answers SET response = ?, flagged = ?, updated_at = ? WHERE id = ?",

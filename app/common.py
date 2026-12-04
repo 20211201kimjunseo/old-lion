@@ -230,9 +230,9 @@ def join_sample_exam(exam: dict, student_no: str, name: str) -> dict | None:
                         (exam["id"], student["id"], new_trace_code(), ts, tmpl["version"]))
         pid = cur.lastrowid
         c.execute("""INSERT INTO questions (paper_id, seq, qtype, prompt, choices_json, answer, explanation, rubric, points, topic,
-                         difficulty, trap_choice, trap_hint, common_key, trap_word, source, ai_check)
+                         difficulty, trap_choice, trap_hint, common_key, trap_word, source, ai_check, swap_answer)
                      SELECT ?, seq, qtype, prompt, choices_json, answer, explanation, rubric, points, topic,
-                         difficulty, trap_choice, trap_hint, common_key, trap_word, source, ai_check FROM questions WHERE paper_id = ?""",
+                         difficulty, trap_choice, trap_hint, common_key, trap_word, source, ai_check, swap_answer FROM questions WHERE paper_id = ?""",
                   (pid, tmpl["id"]))
     return db.row("SELECT * FROM papers WHERE id = ?", (pid,))
 
@@ -259,7 +259,13 @@ TEMPORAL_AUTO_MAX = 3   # 자동 표시는 문항당 숫자 3곳까지
 
 
 def unmark(text: str) -> str:
-    return MARK_RE.sub(r"\1", text or "")
+    """표시를 지운 원래 글 ({{원래|바뀐}} 은 원래 쪽)"""
+    return MARK_RE.sub(lambda m: m.group(1).split("|")[0], text or "")
+
+
+def swapped(text: str) -> str:
+    """사진 한 장에 찍히는 '바뀐 문제' 글 ({{원래|바뀐}} 의 바뀐 쪽, 나머지 표시는 원래 글)"""
+    return MARK_RE.sub(lambda m: m.group(1).split("|")[1] if "|" in m.group(1) else m.group(1), text or "")
 
 
 def auto_mark(text: str, limit: int = TEMPORAL_AUTO_MAX) -> str:
@@ -287,7 +293,8 @@ def temporal_text(text: str, settings: dict, auto: bool = True) -> str:
 
 def camera_view(text: str, settings: dict, auto: bool = True) -> str:
     """사진 한 장에 남는 글: 시간 분할 부분은 □ 로 가려진다 (AI 풀이 검사가 카메라를 흉내 낼 때)"""
-    return MARK_RE.sub("□", temporal_text(text, settings, auto))
+    # 단어 바꾸기 부분은 바뀐 단어가, 시간 분할 부분은 점 무늬(□)가 찍힌다
+    return MARK_RE.sub(lambda m: m.group(1).split("|")[1] if "|" in m.group(1) else "□", temporal_text(text, settings, auto))
 
 
 def tmark_html(text: str, settings: dict | None = None, auto: bool = True) -> Markup:
@@ -296,7 +303,12 @@ def tmark_html(text: str, settings: dict | None = None, auto: bool = True) -> Ma
     out, last = [], 0
     for m in MARK_RE.finditer(t):
         out.append(escape(t[last:m.start()]))
-        out.append(Markup('<mark class="tmark" title="시간 분할 표시: 사진 한 장에는 찍히지 않습니다">') + escape(m.group(1)) + Markup("</mark>"))
+        real, _, fake = m.group(1).partition("|")
+        if fake:
+            out.append(Markup('<mark class="tmark swap" title="단어 바꾸기: 눈에는 원래 단어, 사진 한 장에는 바뀐 단어">') + escape(real)
+                       + Markup('<small> → ') + escape(fake) + Markup("</small></mark>"))
+        else:
+            out.append(Markup('<mark class="tmark" title="시간 분할 표시: 사진 한 장에는 찍히지 않습니다">') + escape(real) + Markup("</mark>"))
         last = m.end()
     out.append(escape(t[last:]))
     return Markup("").join(out)

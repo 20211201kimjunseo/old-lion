@@ -161,7 +161,19 @@ function ans(qid) { return A[qid] || (A[qid] = { response: "", flagged: false })
 // ---------------------------------------------------------------- 화면 그리기
 // 이중 중괄호로 감싼 부분은 시간 분할 표시 자리 (Temporal.mount 가 캔버스로 바꾼다)
 function rich(text) {
-  return String(text ?? "").split(/\{\{(.+?)\}\}/).map((part, k) => k % 2 ? `<span class="tt" data-t="${esc(part)}"></span>` : esc(part)).join("");
+  // 표시 부분: "원래" 는 시간 분할, "원래|바뀐" 은 단어 바꾸기 (눈엔 원래, 사진 한 장엔 바뀐 단어)
+  return String(text ?? "").split(/\{\{(.+?)\}\}/).map((part, k) => {
+    if (!(k % 2)) return esc(part);
+    let [t, f] = part.split("|");
+    if (!f) return `<span class="tt" data-t="${esc(t)}"></span>`;
+    // 두 말에서 같은 앞·뒤 글자는 그냥 글자로 두고, 다른 글자만 바꾸기 칸에 넣는다 (98%|58% → 9|5 + 8%)
+    let a = 0, b = 0;
+    while (a < t.length && a < f.length && t[a] === f[a]) a++;
+    while (b < t.length - a && b < f.length - a && t[t.length - 1 - b] === f[f.length - 1 - b]) b++;
+    const pre = t.slice(0, a), suf = t.slice(t.length - b);
+    t = t.slice(a, t.length - b); f = f.slice(a, f.length - b);
+    return `${esc(pre)}<span class="tt" data-t="${esc(t)}" data-f="${esc(f)}"></span>${esc(suf)}`;
+  }).join("");
 }
 function ghostLayer(q) {
   if (!q.ghost) return "";

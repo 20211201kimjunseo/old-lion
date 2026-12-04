@@ -264,6 +264,7 @@ MIGRATIONS = [
     ("papers", "version", "TEXT NOT NULL DEFAULT ''"),         # A·B·C안 모드에서 이 학생이 받은 안
     ("answers", "rubric_checks", "TEXT NOT NULL DEFAULT ''"),  # 루브릭 체크리스트에서 교수가 체크한 항목 번호 (JSON)
     ("exams", "is_sample", "INTEGER NOT NULL DEFAULT 0"),
+    ("questions", "swap_answer", "TEXT NOT NULL DEFAULT ''"),  # 단어 바꾸기 {{원래|바뀐}} 로 바뀐 문제의 정답 (고르면 AI 사용 의심 기록)
     ("questions", "ai_check", "TEXT NOT NULL DEFAULT ''"),       # AI 풀이 검사: '' 안 함 | solved 자료 없이 맞힘 | failed 못 맞힘 | refused 거절        # 예시 시험: 모든 교수가 보고, 학생은 아무 학번으로 응시
 ]
 
