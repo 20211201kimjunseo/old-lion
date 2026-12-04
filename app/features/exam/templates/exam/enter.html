@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}시험 입장{% endblock %}
+{% block content %}
+<div class="card pad-lg" style="max-width:440px;margin:30px auto">
+  <div class="center" style="font-size:42px">🦁</div>
+  <h1 class="center">시험 입장</h1>
+  <p class="muted center">교수님이 알려 준 응시 코드와 본인 학번·이름을 입력하세요.</p>
+  {% if error %}<div class="alert bad">{{ error }}</div>{% endif %}
+  <form method="post" action="/exam/enter" autocomplete="off">
+    <label class="field"><span>응시 코드</span>
+      <input type="text" name="code" value="{{ form.code or code }}" required maxlength="10"
+             style="font-size:24px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;text-align:center" placeholder="ABC123" {{ '' if code else 'autofocus' }}></label>
+    <label class="field"><span>학번</span><input type="text" name="student_no" value="{{ form.student_no or '' }}" required inputmode="numeric" {{ 'autofocus' if code }}></label>
+    <label class="field"><span>이름</span><input type="text" name="name" value="{{ form.name or '' }}" required></label>
+    <button class="btn primary block lg">입장하기</button>
+  </form>
+  <p class="muted center" style="font-size:13px;margin-top:16px">시험지는 학생마다 다르며, 화면에는 학번과 추적 코드가 워터마크로 표시됩니다.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}제출 완료{% endblock %}
+{% block content %}
+<div class="card pad-lg center" style="max-width:520px;margin:40px auto">
+  <div style="font-size:56px">✅</div>
+  <h1>제출했습니다</h1>
+  <p class="muted">{{ exam.title }} · {{ paper.student_name }} ({{ paper.student_no }})</p>
+  <div class="grid c2" style="margin:20px 0">
+    <div class="stat"><div class="label">답한 문항</div><div class="value">{{ answered }} / {{ total }}</div></div>
+    <div class="stat"><div class="label">제출 시각</div><div class="value" style="font-size:22px">{{ paper.submitted_at|dt('%H:%M:%S') }}</div></div>
+  </div>
+  {% if show_score %}
+  <div class="stat" style="margin-bottom:16px"><div class="label">점수</div><div class="value" style="color:var(--brand-ink)">{{ paper.score|score }} / {{ paper.max_score|score }}</div></div>
+  {% else %}
+  <p class="muted">점수는 교수님이 채점을 확정한 뒤 공개됩니다.</p>
+  {% endif %}
+  <a class="btn" href="/">처음으로</a>
+</div>
+<script>if (document.fullscreenElement) document.exitFullscreen().catch(() => {});</script>
+{% endblock %}
