@@ -7,6 +7,8 @@
 """
 import csv
 import io
+import json
+import re
 import statistics
 from datetime import datetime, timedelta
 
@@ -24,7 +26,7 @@ router = APIRouter(prefix="/monitor", tags=["monitor"])
 common.register_nav("유출 추적", "/monitor/trace", order=40)
 common.register_exam_action("👀 실시간 감독", "/monitor/{exam_id}", "응시 현황, 탭 이탈·전체화면 해제 같은 위반을 실시간으로 봅니다", order=20)
 common.register_exam_action("📊 채점 · 결과", "/monitor/{exam_id}/results", "자동 채점 + 서술형 AI 채점, 통계, CSV 내보내기", order=30)
-common.register_exam_action("✅ 채점 검토 큐", "/monitor/{exam_id}/review", "AI 가 자신 없어 한 답안만 모아 문항별로 빠르게 확정", order=35)
+common.register_exam_action("✅ 안별 채점", "/monitor/{exam_id}/review", "서술형을 \"A안 3번\"처럼 묶어 루브릭 체크리스트로 채점", order=35)
 
 STALE_SECONDS = 35
 EVENT_LABELS = {
@@ -231,7 +233,7 @@ async def regrade_one(request: Request, exam_id: int, paper_id: int, prof: dict 
 def results_data(exam_id: int) -> dict:
     papers = db.rows(
         """SELECT p.id, p.status, p.score, p.max_score, p.violation_count, p.submitted_at, p.started_at, p.trace_code,
-                  s.student_no, s.name,
+                  p.version, s.student_no, s.name,
                   (SELECT COUNT(*) FROM events e WHERE e.paper_id = p.id AND e.kind = 'ai_trap') AS ai_trap
            FROM papers p JOIN students s ON s.id = p.student_id WHERE p.exam_id = ? ORDER BY s.student_no""",
         (exam_id,),
@@ -267,10 +269,15 @@ def results_data(exam_id: int) -> dict:
         """SELECT COUNT(*) FROM answers a JOIN papers p ON p.id = a.paper_id
            WHERE p.exam_id = ? AND a.graded_by = 'ai' AND a.reviewed = 0""", (exam_id,))
     threshold = db.get_exam(exam_id)["settings"]["review_confidence"]
-    review = review_counts(exam_id, threshold)
+    review = review_counts(exam_id, threshold, is_manual(db.get_exam(exam_id)))
+    # 안별 평균: 차이가 크면 난이도 보정 판단 근거
+    by_version = []
+    for v in sorted({p["version"] for p in scored if p["version"]}):
+        vals = [p["score"] / p["max_score"] * 100 for p in scored if p["version"] == v]
+        by_version.append({"version": v, "n": len(vals), "mean": statistics.mean(vals)})
     ranked = sorted(papers, key=lambda p: (p["score"] is None, -(p["score"] or 0), p["student_no"]))
     return {"papers": papers, "ranked": ranked, "stats": stats, "hist": hist, "by_type": by_type, "by_topic": by_topic,
-            "suspicious": suspicious, "ai_graded": pending_essays, "trapped": trapped, "review": review,
+            "suspicious": suspicious, "ai_graded": pending_essays, "trapped": trapped, "review": review, "by_version": by_version,
             "submitted": sum(1 for p in papers if p["status"] in ("submitted", "graded"))}
 
 
@@ -343,61 +350,135 @@ async def release_scores(request: Request, exam_id: int, show: str = Form("1"), 
 
 
 # ------------------------------------------------------------------ 채점 검토 큐
-# 개별 시험지라 답안이 학생마다 다르다. 교수가 전부 읽지 않도록
-# AI 신뢰도가 기준(review_confidence)보다 낮은 답만 모으고, 같은 문항(공통 서술형)끼리 묶어서 보여 준다.
-REVIEW_BASE = """FROM answers a JOIN questions q ON q.id = a.question_id JOIN papers p ON p.id = a.paper_id
+# 답안을 "A안 3번"처럼 같은 문항끼리 묶어, 같은 기준으로 연달아 채점한다.
+#   manual(교수 직접): 서술형 전부 + 단답 근접 오답. 점수는 교수가 (루브릭 체크리스트로 부분점수 합산)
+#   assist(AI 제안): AI 신뢰도가 기준보다 낮은 답만. 신뢰도 높은 것은 한 번에 확정
+REVIEW_FROM = """FROM answers a JOIN questions q ON q.id = a.question_id JOIN papers p ON p.id = a.paper_id
                  JOIN students s ON s.id = p.student_id
-                 WHERE p.exam_id = ? AND p.status IN ('submitted', 'graded') AND a.reviewed = 0
-                   AND a.graded_by IN ('ai', 'auto') AND a.score IS NOT NULL"""
+                 WHERE p.exam_id = ? AND p.status IN ('submitted', 'graded') AND a.reviewed = 0"""
+# assist: AI·자동 채점이 끝난 답 중
+REVIEW_BASE = REVIEW_FROM + " AND a.graded_by IN ('ai', 'auto') AND a.score IS NOT NULL"
+# manual: 서술형(무응답 제외) + 신뢰도 낮은 자동 채점(단답 근접 오답)
+MANUAL_COND = """ AND ((q.qtype = 'essay' AND COALESCE(a.graded_by, '') != 'auto')
+                       OR (a.graded_by = 'auto' AND COALESCE(a.ai_confidence, 1) < 0.5))"""
+STOP = set("그리고 그러나 또는 하지만 때문에 위해 대한 통해 있다 없다 한다 된다 것이 것을 경우 각각 같은 이를 이것 설명 서술 제시 포함 점수 기준 항목 개념".split())
 
 
-def highlight(text: str, word: str) -> Markup:
-    """답안 속 함정 단어를 <mark> 로 표시 (나머지는 이스케이프)"""
-    if not word:
-        return escape(text)
-    return Markup("<mark>{}</mark>".format(escape(word))).join(escape(part) for part in text.split(word))
+def is_manual(exam: dict) -> bool:
+    return exam["settings"].get("grading_mode", "manual") != "assist"
 
 
-def review_counts(exam_id: int, threshold: float) -> dict:
-    low = db.scalar(f"SELECT COUNT(*) {REVIEW_BASE} AND COALESCE(a.ai_confidence, 0) < ?", (exam_id, threshold)) or 0
-    sure = db.scalar(f"SELECT COUNT(*) {REVIEW_BASE} AND a.graded_by = 'ai' AND COALESCE(a.ai_confidence, 0) >= ?", (exam_id, threshold)) or 0
+def parse_rubric(rubric: str, points: float) -> list[dict]:
+    """'개념 정의 4점 / 사례 적용 4점 / 근거 2점' 또는 '... 40% / ...' → 체크리스트 항목"""
+    items = []
+    for part in re.split(r"\s*(?:/|\n|·|;)\s*", rubric or ""):
+        part = part.strip(" -•")
+        if not part:
+            continue
+        m = re.search(r"(\d+(?:\.\d+)?)\s*점", part)
+        pct = re.search(r"(\d+(?:\.\d+)?)\s*%", part)
+        if m:
+            pts = float(m.group(1))
+        elif pct:
+            pts = round(points * float(pct.group(1)) / 100 * 2) / 2
+        else:
+            continue
+        name = re.sub(r"\(?\s*\d+(?:\.\d+)?\s*(?:점|%)\s*\)?", "", part).strip(" :-") or part
+        items.append({"name": name, "points": pts})
+    total = sum(i["points"] for i in items)
+    return items if items and abs(total - points) <= max(0.5, points * 0.25) else []
+
+
+def key_terms(q: dict) -> list[str]:
+    words = re.findall(r"[가-힣A-Za-z][가-힣A-Za-z0-9]{1,}", f"{q.get('answer', '')} {q.get('rubric', '')}")
+    out = []
+    for w in words:
+        w = re.sub(r"(은|는|이|가|을|를|의|에|와|과|로|으로|에서|이다|하다|한다)$", "", w)
+        if len(w) >= 2 and w not in STOP and not w.endswith("점") and w not in out:
+            out.append(w)
+    return sorted(out, key=len, reverse=True)[:14]
+
+
+def highlight(text: str, word: str, terms: list[str] | None = None) -> Markup:
+    """함정 단어는 빨간 <mark class=trap>, 채점 기준 핵심어는 <mark class=kw> (점수에는 영향 없음)"""
+    marks: list[tuple[int, int, str]] = []
+    def add(term: str, cls: str) -> None:
+        for m in re.finditer(re.escape(term), text):
+            if not any(s < m.end() and m.start() < e for s, e, _ in marks):
+                marks.append((m.start(), m.end(), cls))
+    if word:
+        add(word, "trap")
+    for t in terms or []:
+        add(t, "kw")
+    out, pos = Markup(""), 0
+    for s, e, cls in sorted(marks):
+        out += escape(text[pos:s]) + Markup(f'<mark class="{cls}">') + escape(text[s:e]) + Markup("</mark>")
+        pos = e
+    return out + escape(text[pos:])
+
+
+def group_label(key: str, it: dict) -> tuple[str, str]:
+    if key.startswith("ver:"):
+        _, letter, seq = key.split(":")
+        return f"{letter}안 {seq}번", "version"
+    if key.startswith("common-"):
+        return f"전원 공통 · {it['seq']}번", "common"
+    return f"{it['student_no']} · {it['seq']}번", "single"
+
+
+def review_counts(exam_id: int, threshold: float, manual: bool = False) -> dict:
+    if manual:
+        low = db.scalar(f"SELECT COUNT(*) {REVIEW_FROM} {MANUAL_COND}", (exam_id,)) or 0
+        sure = 0
+    else:
+        low = db.scalar(f"SELECT COUNT(*) {REVIEW_BASE} AND COALESCE(a.ai_confidence, 0) < ?", (exam_id, threshold)) or 0
+        sure = db.scalar(f"SELECT COUNT(*) {REVIEW_BASE} AND a.graded_by = 'ai' AND COALESCE(a.ai_confidence, 0) >= ?", (exam_id, threshold)) or 0
     done = db.scalar("""SELECT COUNT(*) FROM answers a JOIN papers p ON p.id = a.paper_id
                         WHERE p.exam_id = ? AND a.reviewed = 1""", (exam_id,)) or 0
-    return {"low": low, "sure": sure, "done": done}
+    return {"low": low, "sure": sure, "done": done, "manual": manual}
 
 
 @router.get("/{exam_id}/review")
 async def review_page(request: Request, exam_id: int, show: str = "low", prof: dict = Depends(require_professor)):
     exam = require_exam_owner(exam_id, prof)
     threshold = exam["settings"]["review_confidence"]
-    cond = "AND COALESCE(a.ai_confidence, 0) < ?" if show == "low" else "AND a.graded_by = 'ai'"
-    params = (exam_id, threshold) if show == "low" else (exam_id,)
+    manual = is_manual(exam)
+    if manual:
+        where, params = f"{REVIEW_FROM} {MANUAL_COND}", (exam_id,)
+    elif show == "low":
+        where, params = f"{REVIEW_BASE} AND COALESCE(a.ai_confidence, 0) < ?", (exam_id, threshold)
+    else:
+        where, params = f"{REVIEW_BASE} AND a.graded_by = 'ai'", (exam_id,)
     items = db.rows(
-        f"""SELECT a.id AS answer_id, a.response, a.score, a.feedback, a.ai_confidence, a.graded_by,
-                   q.id AS question_id, q.seq, q.qtype, q.prompt, q.answer, q.rubric, q.points, q.common_key, q.trap_choice, q.trap_word, q.source,
-                   p.id AS paper_id, s.student_no, s.name
-            {REVIEW_BASE} {cond}
+        f"""SELECT a.id AS answer_id, a.response, a.score, a.feedback, a.ai_confidence, a.graded_by, a.rubric_checks,
+                   q.id AS question_id, q.seq, q.qtype, q.prompt, q.answer, q.rubric, q.points, q.common_key, q.trap_choice,
+                   q.trap_word, q.source, p.id AS paper_id, p.version, s.student_no, s.name
+            {where}
             ORDER BY q.qtype = 'essay' DESC, COALESCE(q.common_key, ''), q.seq, COALESCE(a.ai_confidence, 0), s.student_no""",
         params,
     )
-    for it in items:
-        it["trap_hit"] = grading.check_trap_word(it, it["response"])
-        it["response_html"] = highlight(it["response"] or "(무응답)", it["trap_word"] if it["trap_hit"] else "")
-    # 공통 문항은 common_key 로, 개별 문항은 문항 하나씩 묶는다
     groups: dict[str, dict] = {}
     for it in items:
         key = it["common_key"] or f"q{it['question_id']}"
-        g = groups.setdefault(key, {"key": key, "common": bool(it["common_key"]), "seq": it["seq"], "qtype": it["qtype"],
-                                    "prompt": it["prompt"], "answer": it["answer"], "rubric": it["rubric"],
-                                    "points": it["points"], "rows": []})
+        if key not in groups:
+            label, kind = group_label(key, it)
+            groups[key] = {"key": key, "label": label, "kind": kind, "seq": it["seq"], "qtype": it["qtype"],
+                           "prompt": it["prompt"], "answer": it["answer"], "rubric": it["rubric"], "points": it["points"],
+                           "source": it["source"], "checklist": parse_rubric(it["rubric"], it["points"]) if it["qtype"] == "essay" else [],
+                           "terms": key_terms(it) if it["qtype"] == "essay" else [], "rows": []}
+        g = groups[key]
+        it["trap_hit"] = grading.check_trap_word(it, it["response"])
+        it["response_html"] = highlight(it["response"] or "(무응답)", it["trap_word"] if it["trap_hit"] else "", g["terms"])
+        it["checks"] = json.loads(it["rubric_checks"]) if it["rubric_checks"] else []
         g["rows"].append(it)
     return render(request, "monitor/review.html", exam=exam, groups=list(groups.values()), total=len(items),
-                  threshold=threshold, show=show, counts=review_counts(exam_id, threshold))
+                  threshold=threshold, show=show, manual=manual, counts=review_counts(exam_id, threshold, manual))
 
 
 class ReviewBody(BaseModel):
     score: float
     feedback: str | None = None
+    checks: list[int] | None = None
 
 
 @router.post("/api/answer/{answer_id}/review")
@@ -408,17 +489,18 @@ async def review_answer(answer_id: int, body: ReviewBody, prof: dict = Depends(r
     paper, exam = owned_paper(a["paper_id"], prof)
     score = max(0.0, min(float(a["points"]), round(body.score * 2) / 2))
     changed = score != a["score"]
-    feedback = body.feedback if body.feedback is not None else a["feedback"]
-    db.execute("UPDATE answers SET score = ?, feedback = ?, reviewed = 1, graded_by = ? WHERE id = ?",
-               (score, feedback, "professor" if changed else a["graded_by"], answer_id))
+    feedback = body.feedback if body.feedback is not None else (a["feedback"] or "")
+    checks = json.dumps(body.checks) if body.checks is not None else (a["rubric_checks"] or "")
+    db.execute("UPDATE answers SET score = ?, feedback = ?, reviewed = 1, graded_by = ?, rubric_checks = ? WHERE id = ?",
+               (score, feedback, "professor" if changed or a["graded_by"] not in ("ai", "auto") else a["graded_by"], checks, answer_id))
     grading.recompute(paper["id"])
     return {"ok": True, "score": score, "changed": changed,
-            "counts": review_counts(exam["id"], exam["settings"]["review_confidence"])}
+            "counts": review_counts(exam["id"], exam["settings"]["review_confidence"], is_manual(exam))}
 
 
 @router.post("/{exam_id}/review/bulk")
 async def review_bulk(request: Request, exam_id: int, prof: dict = Depends(require_professor)):
-    """AI 신뢰도가 기준 이상인 답안을 한 번에 확정"""
+    """AI 점수 제안 모드: 신뢰도가 기준 이상인 답안을 한 번에 확정"""
     exam = require_exam_owner(exam_id, prof)
     ids = [r["answer_id"] for r in db.rows(
         f"SELECT a.id AS answer_id {REVIEW_BASE} AND a.graded_by = 'ai' AND COALESCE(a.ai_confidence, 0) >= ?",
