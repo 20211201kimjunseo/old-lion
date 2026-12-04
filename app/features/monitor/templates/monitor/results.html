@@ -36,8 +36,8 @@
   <a class="btn primary" href="/monitor/{{ exam.id }}/review">검토 큐 열기 ({{ r.review.low }})</a>
 </div>{% endif %}
 {% if r.trapped %}
-<div class="alert bad"><b>🪤 AI 함정 보기를 고른 학생 {{ r.trapped|length }}명</b> — 정답일 수 없는 보기라 AI 답을 그대로 옮겼을 가능성이 큽니다:
-  {% for p in r.trapped %}<a href="/monitor/{{ exam.id }}/paper/{{ p.id }}">{{ p.name }}({{ p.ai_trap }}문항)</a>{{ ', ' if not loop.last }}{% endfor %}</div>
+<div class="alert bad"><b>🪤 AI 함정에 걸린 학생 {{ r.trapped|length }}명</b> — 정답일 수 없는 함정 보기를 골랐거나, 그 학생에게만 지정된 함정 단어가 답안에 있습니다. 근거를 확인해 판단해 주세요:
+  {% for p in r.trapped %}<a href="/monitor/{{ exam.id }}/paper/{{ p.id }}">{{ p.name }}({{ p.ai_trap }}건)</a>{{ ', ' if not loop.last }}{% endfor %}</div>
 {% endif %}
 
 <div class="grid c4" style="margin-bottom:18px;grid-template-columns:repeat(5,1fr)">
