@@ -1,6 +1,9 @@
 """학생별 시험지 생성 로직.
 
-두 가지 방식
+세 가지 방식
+  abc (A·B·C안, 기본)
+      같은 구조·같은 난이도로 숫자·사례만 다른 안을 2~4개 만들고, 좌석 (줄+번) 기준으로 옆·앞뒤 자리에 다른 안을 준다.
+      → 정답표·채점기준이 안 개수만큼만 생겨 채점이 종이 시험과 비슷. 함정 단어는 학생마다 다르게.
   individual (학생별 개별 출제)
       1) 강의자료에서 핵심 개념 지도를 뽑는다 (1회 호출)
       2) 학생마다 다른 개념 묶음을 배정한다
@@ -54,7 +57,7 @@ def ensure_papers(exam_id: int) -> int:
 def target_papers(exam_id: int, scope: str) -> list[dict]:
     """scope: missing(아직 없는 것만) | all(응시 시작 전 전부 다시) | errors(실패한 것만)"""
     ensure_papers(exam_id)
-    base = """SELECT p.id, p.status, s.student_no, s.name FROM papers p JOIN students s ON s.id = p.student_id
+    base = """SELECT p.id, p.status, p.student_id, s.student_no, s.name FROM papers p JOIN students s ON s.id = p.student_id
               WHERE p.exam_id = ? AND p.status NOT IN ('in_progress', 'submitted', 'graded')"""
     if scope == "missing":
         base += " AND p.status IN ('pending', 'error')"
@@ -213,7 +216,7 @@ def save_questions(paper_id: int, questions: list[dict]) -> None:
                  q["explanation"], q["rubric"], q["points"], q["topic"], q["difficulty"],
                  q.get("trap_choice", 0), q.get("trap_hint", ""), q.get("common_key", ""), q.get("trap_word", ""), q.get("source", "")),
             )
-        c.execute("UPDATE papers SET status = 'ready', gen_error = '' WHERE id = ?", (paper_id,))
+        c.execute("UPDATE papers SET status = 'ready', gen_error = '', version = '' WHERE id = ?", (paper_id,))
 
 
 def recent_prompts(exam_id: int, limit: int = 30) -> list[str]:
@@ -291,10 +294,11 @@ def start_job(exam_id: int, mode: str, scope: str) -> int | None:
     if not papers:
         return None
     db.execute("UPDATE exams SET gen_mode = ? WHERE id = ?", (mode, exam_id))
-    job_id = db.job_create(exam_id, "generate", len(papers), f"{'학생별 개별 출제' if mode == 'individual' else '문항 풀 조합'} 시작")
+    label = {"abc": "A·B·C안 출제", "individual": "학생별 개별 출제", "pool": "문항 풀 조합"}[mode]
+    job_id = db.job_create(exam_id, "generate", len(papers), f"{label} 시작")
     for p in papers:
         db.execute("UPDATE papers SET status = 'generating', gen_error = '' WHERE id = ?", (p["id"],))
-    runner = run_individual if mode == "individual" else run_pool
+    runner = {"abc": run_versions, "individual": run_individual, "pool": run_pool}[mode]
     task = asyncio.create_task(_guard(job_id, runner(exam_id, job_id, papers)))
     _running.add(task)
     task.add_done_callback(_running.discard)
@@ -309,6 +313,100 @@ async def _guard(job_id: int, coro) -> None:
         row = db.row("SELECT exam_id FROM jobs WHERE id = ?", (job_id,))
         if row:
             db.execute("UPDATE papers SET status = 'error', gen_error = ? WHERE exam_id = ? AND status = 'generating'", (str(exc)[:300], row["exam_id"]))
+
+
+def assign_versions(exam_id: int, count: int, cols: int) -> dict[int, str]:
+    """학생 id → 안. 좌석 배치표가 있으면 그 자리, 없으면 학번 순으로 앉힌 자리 기준."""
+    students = db.rows("SELECT id, seat_row, seat_col FROM students WHERE exam_id = ? ORDER BY student_no", (exam_id,))
+    out = {}
+    for i, s in enumerate(students):
+        r, c = (s["seat_row"], s["seat_col"]) if s["seat_row"] and s["seat_col"] else common.seat_of(i, cols)
+        out[s["id"]] = common.seat_version(r, c, count)
+    return out
+
+
+def existing_version(exam_id: int, letter: str) -> list[dict] | None:
+    """이미 만들어 둔 같은 안이 있으면 그대로 재사용 (일부 학생만 다시 만들 때 안이 달라지지 않게)"""
+    pid = db.scalar(
+        """SELECT p.id FROM papers p WHERE p.exam_id = ? AND p.version = ? AND p.status NOT IN ('pending', 'generating', 'error')
+           AND EXISTS (SELECT 1 FROM questions q WHERE q.paper_id = p.id) ORDER BY p.id LIMIT 1""",
+        (exam_id, letter),
+    )
+    if not pid:
+        return None
+    qs = []
+    for q in db.get_questions(pid):
+        qs.append({k: q[k] for k in ("qtype", "prompt", "choices", "answer", "explanation", "rubric", "topic", "difficulty",
+                                      "points", "trap_choice", "source", "common_key")}
+                  | {"trap_hint": "" if q["trap_word"] else q["trap_hint"], "trap_word": "", "decoy": ""})
+    return qs
+
+
+async def run_versions(exam_id: int, job_id: int, papers: list[dict]) -> None:
+    exam, blueprints, materials = load(exam_id)
+    s = exam["settings"]
+    count = max(2, min(4, int(s.get("version_count", 3))))
+    letters = common.VERSION_LETTERS[:count]
+    by_student = assign_versions(exam_id, count, int(s.get("seat_cols", 6)))
+    need = sorted({by_student.get(p["student_id"], "A") for p in papers})
+
+    common_bps = [b for b in blueprints if b["qtype"] == "essay"] if s.get("essay_common") else []
+    common_ids = {b["id"] for b in common_bps}
+    own_bps = [b for b in blueprints if b["id"] not in common_ids]
+
+    db.job_update(job_id, message="강의자료에서 핵심 개념을 뽑는 중")
+    concepts = await concept_map(exam, materials)
+    per = sum(b["count"] for b in own_bps)
+    versions: dict[str, list[dict]] = {}
+    for letter in need:
+        reuse = existing_version(exam_id, letter)
+        if reuse:
+            versions[letter] = reuse
+    # 공통 서술형 (재사용한 안에 이미 들어 있으면 그것을 씀)
+    common_qs: list[dict] = []
+    if common_bps:
+        donor = next((v for v in versions.values()), None)
+        if donor:
+            common_qs = [q for q in donor if q.get("common_key", "").startswith("common-")]
+        if not common_qs:
+            db.job_update(job_id, message="모든 학생 공통 서술형 출제 중")
+            common_qs = await build_paper(exam, common_bps, materials, variant=1, total=1, focus=[], seed=f"{exam_id}-common", traps=False)
+            for k, q in enumerate(common_qs, 1):
+                q["common_key"] = f"common-{exam_id}-{k}"
+    base: list[dict] | None = None
+    for i, letter in enumerate(letters):
+        if letter in versions or letter not in need:
+            continue
+        db.job_update(job_id, message=f"{letter}안 출제 중 ({i + 1}/{count})")
+        rng = random.Random(f"{exam_id}-{letter}")
+        if base is None or not llm.is_live():
+            own = await build_paper(exam, own_bps, materials, variant=i + 1, total=count,
+                                    focus=assign_focus(concepts, 0, per, exam_id), seed=f"{exam_id}-ver-{letter}", traps=False) if own_bps else []
+            base = base or own
+        else:
+            # 두 번째 안부터: 첫 안과 같은 구조·난이도, 숫자·사례만 다르게
+            data = await llm.complete_json(system=prompts.system_blocks(exam, materials),
+                                           user=prompts.parallel_request(base, letter), schema=prompts.PAPER_SCHEMA)
+            own = fit_to_blueprint(data.get("questions", []), own_bps, rng, s["shuffle_choices"])
+        own = apply_traps(own, s, rng)
+        qs = merge_by_blueprint(blueprints, own, json.loads(json.dumps(common_qs, ensure_ascii=False)), common_ids)
+        for seq, q in enumerate(qs, 1):
+            if not q.get("common_key", "").startswith("common-"):
+                q["common_key"] = f"ver:{letter}:{seq}"
+        versions[letter] = qs
+
+    for p in papers:
+        letter = by_student.get(p["student_id"], "A")
+        try:
+            qs = json.loads(json.dumps(versions[letter], ensure_ascii=False))
+            qs = apply_trap_words(qs, s, exam_id, p["id"], random.Random(f"{exam_id}-{p['id']}-w"))
+            save_questions(p["id"], qs)
+            db.execute("UPDATE papers SET version = ? WHERE id = ?", (letter, p["id"]))
+            db.job_bump(job_id, ok=True)
+        except Exception as exc:  # noqa: BLE001
+            db.execute("UPDATE papers SET status = 'error', gen_error = ? WHERE id = ?", (str(exc)[:300], p["id"]))
+            db.job_bump(job_id, ok=False)
+    finish(job_id, exam_id)
 
 
 async def run_individual(exam_id: int, job_id: int, papers: list[dict]) -> None:

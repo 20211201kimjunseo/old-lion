@@ -3,14 +3,17 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
   body { font-family: "Pretendard Variable", "Malgun Gothic", sans-serif; margin: 0; background: #eee; color: #111; }
-  .bar { position: sticky; top: 0; background: #1b2340; color: #fff; padding: 10px 20px; display: flex; gap: 12px; align-items: center; }
-  .bar button, .bar a { background: #ff7a00; color: #fff; border: 0; padding: 7px 14px; border-radius: 8px; font: inherit; cursor: pointer; text-decoration: none; }
+  .bar { position: sticky; top: 0; background: #141a33; color: #fff; padding: 10px 20px; display: flex; gap: 12px; align-items: center; }
+  .bar button, .bar a { background: #2f5bea; color: #fff; border: 0; padding: 7px 14px; border-radius: 8px; font: inherit; cursor: pointer; text-decoration: none; }
   .sheet { position: relative; width: 210mm; min-height: 297mm; margin: 16px auto; background: #fff; padding: 18mm 16mm; box-sizing: border-box; overflow: hidden; page-break-after: always; }
   .wm { position: absolute; inset: -30%; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 34px 50px; transform: rotate(-22deg); opacity: .08; font-size: 13px; font-weight: 800; pointer-events: none; z-index: 0; }
   .content { position: relative; z-index: 1; }
   h1 { font-size: 22px; margin: 0; }
   .head { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 16px; }
-  .who { border: 1px solid #111; padding: 6px 12px; font-size: 14px; }
+  .who { border: 1px solid #111; padding: 6px 12px; font-size: 14px; display: flex; gap: 12px; align-items: center; }
+  .ver { font-size: 30px; font-weight: 900; border: 2px solid #111; border-radius: 8px; width: 52px; height: 52px; display: grid; place-items: center; line-height: 1; }
+  .ver small { font-size: 10px; font-weight: 700; }
+  .hint { font-size: 9px; color: #000; opacity: .18; margin-top: 2px; }
   .q { margin-bottom: 18px; break-inside: avoid; }
   .q .p { white-space: pre-wrap; }
   .q ol { margin: 6px 0 0 4px; padding-left: 20px; }
@@ -20,7 +23,7 @@
   .foot { position: absolute; bottom: 10mm; left: 16mm; right: 16mm; font-size: 11px; color: #666; display: flex; justify-content: space-between; z-index: 1; }
   @media print { body { background: #fff; } .bar { display: none; } .sheet { margin: 0; } }
 </style></head><body>
-<div class="bar"><b>{{ papers|length }}부</b> · {{ '정답 포함' if show_answers else '학생용' }}
+<div class="bar"><b>{{ papers|length }}부</b> · {{ '안별 정답표' if keys else ('정답 포함' if show_answers else '학생용 · 좌석 순') }}
   <button onclick="print()">인쇄</button><a href="/gen/{{ exam.id }}" style="background:#ffffff22">돌아가기</a></div>
 {% for p in papers %}
 <div class="sheet">
@@ -28,21 +31,23 @@
   <div class="content">
     <div class="head">
       <div><small>{{ exam.course }}</small><h1>{{ exam.title }}</h1><small>{{ exam.start_at|dt('%Y.%m.%d %H:%M') }} ~ {{ exam.end_at|dt('%H:%M') }} · 총 {{ total|score }}점</small></div>
-      <div class="who">학번 {{ p.student_no }}<br>이름 {{ p.student_name }}<br><small>#{{ p.trace_code }}</small></div>
+      <div class="who">{% if p.version %}<div class="ver">{{ p.version }}<small>안</small></div>{% endif %}
+        {% if keys %}<div><b>{{ p.version }}안 정답표</b><br><small>채점 기준 포함</small></div>
+        {% else %}<div>학번 {{ p.student_no }}<br>이름 {{ p.student_name }}<br><small>{% if p.seat_row %}좌석 {{ p.seat_row }}-{{ p.seat_col }} · {% endif %}#{{ p.trace_code }}</small></div>{% endif %}</div>
     </div>
     {% for q in p.questions %}
     <div class="q">
       <b>{{ q.seq }}.</b> <small>[{{ QTYPE_LABELS[q.qtype] }} · {{ q.points|score }}점]</small>
       <div class="p">{{ q.prompt }}</div>
+      {% if q.trap_hint and not keys %}<div class="hint">{{ q.trap_hint }}</div>{% endif %}
       {% if q.qtype == 'mcq' %}<ol>{% for c in q.choices %}<li>{{ c }}{% if show_answers and loop.index == q.trap_choice %} <small style="color:#c00">(함정)</small>{% endif %}</li>{% endfor %}</ol>
-      {% if q.trap_hint %}<div style="font-size:9px;color:#000;opacity:.18">{{ q.trap_hint }}</div>{% endif %}
       {% elif q.qtype == 'ox' %}<div>( O / X )</div>
       {% else %}<div class="ans-box {{ 'essay' if q.qtype == 'essay' }}"></div>{% endif %}
       {% if show_answers %}<div class="key">정답: {{ q.answer.replace('|', ' / ') }}{% if q.rubric %} · 기준: {{ q.rubric }}{% endif %}</div>{% endif %}
     </div>
     {% endfor %}
   </div>
-  <div class="foot"><span>무단 복제·촬영 금지 · 이 시험지는 {{ p.student_name }} 학생 전용입니다</span><span>#{{ p.trace_code }}</span></div>
+  <div class="foot"><span>{% if keys %}교수용 · 외부 유출 금지{% else %}무단 복제·촬영 금지 · 이 시험지는 {{ p.student_name }} 학생 전용입니다{% endif %}</span><span>{{ '' if keys else '#' ~ p.trace_code }}</span></div>
 </div>
 {% endfor %}
 </body></html>

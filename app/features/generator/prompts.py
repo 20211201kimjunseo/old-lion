@@ -112,6 +112,19 @@ def paper_request(blueprints: list[dict], variant: int, total: int, focus: list[
     return "\n\n".join(parts)
 
 
+def parallel_request(base: list[dict], letter: str) -> str:
+    """A안과 같은 구조·같은 난이도의 다른 안"""
+    lines = []
+    for i, q in enumerate(base, 1):
+        extra = f" / 보기: {' | '.join(q['choices'])} / 정답 {q['answer']}" if q["qtype"] == "mcq" else f" / 정답: {q['answer']}"
+        lines.append(f"{i}. [{q['qtype']}, {q['points']:g}점, {q['difficulty']}] {q['prompt']}{extra}")
+    return (
+        f"아래는 이 시험의 첫 번째 안입니다. 이것과 문항 수·유형·순서·배점·난이도·묻는 개념이 같은 {letter}안을 만드세요.\n"
+        "각 문항의 구조는 그대로 두고 조건, 숫자, 사례, 보기 표현만 바꿔서, 첫 안의 정답을 외워도 풀 수 없게 하세요.\n"
+        "계산 문제는 숫자를 바꾼 뒤 정답을 다시 정확히 계산하세요. 난이도가 달라지면 안 됩니다.\n\n" + "\n".join(lines)
+    )
+
+
 def pool_request(b: dict, how_many: int, avoid: list[str]) -> str:
     text = (
         f"문항 풀을 만듭니다. 아래 조건으로 서로 겹치지 않는 문항 {how_many}개를 questions 배열에 넣으세요. "

@@ -33,7 +33,7 @@ def owned_paper(paper_id: int, prof: dict) -> tuple[dict, dict]:
 
 def paper_rows(exam_id: int) -> list[dict]:
     return db.rows(
-        """SELECT p.id, p.status, p.gen_error, p.trace_code, s.student_no, s.name,
+        """SELECT p.id, p.status, p.gen_error, p.trace_code, p.version, s.seat_row, s.seat_col, s.student_no, s.name,
                   (SELECT COUNT(*) FROM questions q WHERE q.paper_id = p.id) AS qcount,
                   (SELECT GROUP_CONCAT(topic, ' · ') FROM (SELECT topic FROM questions q WHERE q.paper_id = p.id ORDER BY seq LIMIT 4)) AS topics
            FROM students s LEFT JOIN papers p ON p.student_id = s.id
@@ -64,7 +64,7 @@ class StartBody(BaseModel):
 @router.post("/{exam_id}/start")
 async def start(exam_id: int, body: StartBody, prof: dict = Depends(require_professor)):
     require_exam_owner(exam_id, prof)
-    if body.mode not in ("individual", "pool") or body.scope not in ("missing", "all", "errors"):
+    if body.mode not in ("abc", "individual", "pool") or body.scope not in ("missing", "all", "errors"):
         raise HTTPException(400, "잘못된 옵션")
     if not db.get_blueprints(exam_id):
         raise HTTPException(400, "문항 구성이 비어 있습니다. 시험 관리에서 먼저 정해 주세요")
@@ -211,16 +211,23 @@ async def similarity(request: Request, exam_id: int, prof: dict = Depends(requir
 
 
 @router.get("/{exam_id}/print")
-async def print_all(request: Request, exam_id: int, paper: int | None = None, answers: int = 0, prof: dict = Depends(require_professor)):
+async def print_all(request: Request, exam_id: int, paper: int | None = None, answers: int = 0, keys: int = 0,
+                    prof: dict = Depends(require_professor)):
+    """학생용(좌석 순) / 정답 포함 / keys=1 이면 A·B·C안 정답표 한 장씩"""
     exam = require_exam_owner(exam_id, prof)
-    sql = """SELECT p.*, s.student_no, s.name AS student_name FROM papers p JOIN students s ON s.id = p.student_id
+    sql = """SELECT p.*, s.student_no, s.name AS student_name, s.seat_row, s.seat_col FROM papers p JOIN students s ON s.id = p.student_id
              WHERE p.exam_id = ? AND EXISTS (SELECT 1 FROM questions q WHERE q.paper_id = p.id)"""
     args: list = [exam_id]
     if paper:
         sql += " AND p.id = ?"
         args.append(paper)
-    papers = db.rows(sql + " ORDER BY s.student_no", args)
+    papers = db.rows(sql + " ORDER BY COALESCE(s.seat_row, 9999), COALESCE(s.seat_col, 9999), s.student_no", args)
+    if keys:
+        seen: dict[str, dict] = {}
+        for p in papers:
+            seen.setdefault(p["version"] or "-", p)
+        papers = [seen[k] for k in sorted(seen)]
     for p in papers:
         p["questions"] = db.get_questions(p["id"])
     _, total = db.blueprint_total(exam_id)
-    return render(request, "gen/print.html", exam=exam, papers=papers, show_answers=bool(answers), total=total)
+    return render(request, "gen/print.html", exam=exam, papers=papers, show_answers=bool(answers or keys), keys=bool(keys), total=total)
