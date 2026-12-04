@@ -234,6 +234,13 @@ def join_sample_exam(exam: dict, student_no: str, name: str) -> dict | None:
                      SELECT ?, seq, qtype, prompt, choices_json, answer, explanation, rubric, points, topic,
                          difficulty, trap_choice, trap_hint, common_key, trap_word, source, ai_check FROM questions WHERE paper_id = ?""",
                   (pid, tmpl["id"]))
+        # 함정 단어는 학생마다 달라야 한다: 복사한 시험지의 단어를 이 학생 몫의 단어로 바꾼다
+        from .features.generator.service import word_for   # 순환 import 피하려고 여기서
+        rows = c.execute("SELECT id, trap_word, trap_hint FROM questions WHERE paper_id = ? AND trap_word != '' ORDER BY seq", (pid,)).fetchall()
+        for slot, r in enumerate(rows):
+            w = word_for(exam["id"], pid, slot)
+            c.execute("UPDATE questions SET trap_word = ?, trap_hint = ? WHERE id = ?",
+                      (w, (r["trap_hint"] or "").replace(r["trap_word"], w), r["id"]))
     return db.row("SELECT * FROM papers WHERE id = ?", (pid,))
 
 

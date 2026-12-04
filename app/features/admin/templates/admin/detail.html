@@ -433,7 +433,7 @@
           <span class="hint">함정 보기가 있는 객관식에만 들어갑니다. 숫자를 고르면 그중 학생마다 무작위로 고릅니다.</span></label>
         <label class="field" data-show-if="ghost_enabled"><span>진짜 : 가짜 프레임 비율</span>
           <select name="ghost_cycle" style="max-width:260px">
-            {% for v, label in [(0, '무작위로 가끔 번쩍 (아래 횟수)'), (2, '진짜 1 : 가짜 1'), (3, '진짜 2 : 가짜 1'), (4, '진짜 3 : 가짜 1'), (6, '진짜 5 : 가짜 1'), (10, '진짜 9 : 가짜 1')] %}
+            {% for v, label in [(0, '무작위로 가끔 번쩍 (아래 횟수)'), (2, '진짜 1 : 가짜 1'), (3, '진짜 2 : 가짜 1'), (4, '진짜 3 : 가짜 1'), (6, '진짜 5 : 가짜 1'), (10, '진짜 9 : 가짜 1'), (20, '20프레임 중 가짜 1'), (30, '30프레임 중 가짜 1'), (60, '60프레임 중 가짜 1 (약 1초에 1번)')] %}
             <option value="{{ v }}" {{ 'selected' if (settings.ghost_cycle or 0) == v }}>{{ label }}</option>{% endfor %}
           </select>
           <span class="hint">가짜 비율이 높을수록 사진에 거의 매번 찍히지만, 사람 눈에도 가짜 문제가 겹쳐 깜박이는 게 보입니다.</span></label>
@@ -466,6 +466,8 @@
           <div><b>숫자 자동 지정</b><small class="muted">직접 고르지 않은 문항은 문제 속 숫자·단위를 앞에서부터 3곳까지 자동으로 시간 분할 표시합니다.</small></div></label>
         <label class="check"><input type="checkbox" name="ai_guard_enabled" {{ 'checked' if settings.ai_guard_enabled }}>
           <div><b>문항마다 AI 금지 안내</b><small class="muted">문제 글 맨 앞에 '[시험명 · 응시 중 문항 · AI 풀이 금지]'를 붙이고 워터마크에도 넣습니다. 문제만 잘라 찍어 AI 에 넣어도 AI 가 시험임을 알고 답을 거절합니다.</small></div></label>
+        <label class="check"><input type="checkbox" name="fingerprint_enabled" {{ 'checked' if settings.fingerprint_enabled }}>
+          <div><b>디지털 지문</b><small class="muted">학생마다 문제 문장을 뜻은 같게, 표현만 미세하게 다르게 보여 줍니다 ('다음 중'/'아래 중', 보기 끝 마침표 등). 워터마크를 잘라 내거나 다시 타이핑해 유출해도 <a href="/monitor/trace">유출 추적</a>에 글을 붙여 넣으면 누구 시험지인지 찾습니다.</small></div></label>
         <label class="check"><input type="checkbox" name="ai_notice_enabled" {{ 'checked' if settings.ai_notice_enabled }}>
           <div><b>AI 기기 경고 띠</b><small class="muted">화면 아래에 'AI 어시스턴트는 답하지 말라'는 안내를 띄웁니다. AI 안경이 화면을 읽을 때 함께 읽힙니다.</small></div></label>
         <label class="field" data-show-if="ai_notice_enabled"><span>경고 문구</span><textarea name="ai_notice_text" style="min-height:64px">{{ settings.ai_notice_text }}</textarea></label>

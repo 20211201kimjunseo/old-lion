@@ -13,7 +13,7 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
-from app import common, db
+from app import common, db, fingerprint
 from app.common import StudentRequired, render
 
 router = APIRouter(prefix="/exam", tags=["exam"])
@@ -219,6 +219,8 @@ async def take(request: Request):
     s = exam["settings"]
     qrows = db.get_questions(paper["id"])
     ghosts = common.ghost_cards(paper["id"], exam["id"], qrows, s)
+    if s.get("fingerprint_enabled", True):   # 디지털 지문: 학생마다 문장을 미세하게 다르게 (app/fingerprint.py)
+        qrows = [fingerprint.apply(q, exam["id"], paper["id"]) for q in qrows]
     questions = [public_question(q, s, ghosts.get(q["id"])) for q in qrows]
     answers = {a["question_id"]: {"response": a["response"], "flagged": bool(a["flagged"])} for a in db.get_answers(paper["id"]).values()}
     dl = deadline(paper, exam)

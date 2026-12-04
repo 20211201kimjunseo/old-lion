@@ -77,7 +77,7 @@ def check_trap_word(q: dict, response: str) -> bool:
 
 
 def flag_trap_word(paper_id: int, q: dict) -> None:
-    detail = f"{q['seq']}번 서술형에서 함정 단어 '{q['trap_word']}' 발견"
+    detail = f"{q['seq']}번 {'단답형' if q.get('qtype') == 'short' else '서술형'}에서 함정 단어 '{q['trap_word']}' 발견"
     if not db.scalar("SELECT 1 FROM events WHERE paper_id = ? AND kind = 'ai_trap' AND detail = ?", (paper_id, detail)):
         db.log_event(paper_id, "ai_trap", detail, 2)
 
@@ -163,6 +163,9 @@ async def grade_paper(paper_id: int, use_ai: bool = True) -> None:
     for q in questions:
         resp = answers.get(q["id"], {}).get("response", "")
         result = grade_objective(q, resp)
+        if result is not None and q["qtype"] == "short" and check_trap_word(q, resp):
+            flag_trap_word(paper_id, q)   # 단답에 함정 단어를 붙여 적음 = 화면의 유도 문구(AI)를 따른 흔적
+            result = (0.0, f"함정 단어 '{q['trap_word']}' 포함 · AI 사용 의심", 1.0)
         if result is not None:
             _upsert(q["id"], paper_id, result[0], result[1], "auto", result[2])
         elif not resp.strip():

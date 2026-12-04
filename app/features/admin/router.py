@@ -32,7 +32,7 @@ PRESETS = {
 
 # 설정 폼에서 받는 체크박스/숫자 키
 BOOL_SETTINGS = [
-    "watermark_enabled", "watermark_moving", "ai_notice_enabled", "ai_guard_enabled", "temporal_enabled", "temporal_auto", "ghost_enabled", "require_fullscreen",
+    "watermark_enabled", "watermark_moving", "ai_notice_enabled", "ai_guard_enabled", "fingerprint_enabled", "temporal_enabled", "temporal_auto", "ghost_enabled", "require_fullscreen",
     "block_copy_paste", "one_question_at_a_time", "shuffle_choices", "show_score_after_submit",
     "ai_trap_enabled", "ai_trap_words", "ai_trap_warn_students", "essay_common",
 ]
@@ -550,7 +550,7 @@ async def save_settings(request: Request, exam_id: int, prof: dict = Depends(req
     s["ghost_count"] = "all" if gc == "all" else max(0, min(10, int(gc) if gc.isdigit() else 0))
     s["ghost_per_sec"] = max(1, min(10, int(form.get("ghost_per_sec", s.get("ghost_per_sec", 4)) or 4)))
     cycle = int(form.get("ghost_cycle", s.get("ghost_cycle", 3)) or 0)
-    s["ghost_cycle"] = cycle if 2 <= cycle <= 10 else 0
+    s["ghost_cycle"] = cycle if 2 <= cycle <= 60 else 0
     s["paper_mode"] = "abc" if form.get("paper_mode", s.get("paper_mode")) == "abc" else "individual"
     s["version_count"] = max(2, min(4, int(form.get("version_count", s.get("version_count", 3)) or 3)))
     s["grading_mode"] = "assist" if form.get("grading_mode", s.get("grading_mode")) == "assist" else "manual"

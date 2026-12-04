@@ -99,6 +99,28 @@ def live_state(exam: dict) -> dict:
     }
 
 
+def trace_by_text(prof: dict, text: str) -> list[dict]:
+    """유출된 문제 글(다시 타이핑한 것·사진에서 옮긴 것)로 학생 찾기: 디지털 지문이 가장 많이 일치하는 시험지 순"""
+    from app import fingerprint
+    out = []
+    for p in db.rows("""SELECT p.id, p.exam_id, p.trace_code, p.status, s.student_no, s.name, e.title, e.settings_json
+                        FROM papers p JOIN students s ON s.id = p.student_id JOIN exams e ON e.id = p.exam_id
+                        WHERE (e.professor_id = ? OR e.is_sample = 1) AND p.started_at IS NOT NULL""", (prof["id"],)):
+        if not json.loads(p["settings_json"] or "{}").get("fingerprint_enabled", True):
+            continue
+        m = fingerprint.match(db.get_questions(p["id"]), p["exam_id"], p["id"], text)
+        if m["total"] and m["agree"]:
+            p.pop("settings_json")
+            out.append(p | m | {"pct": round(m["agree"] / m["total"] * 100)})
+    out.sort(key=lambda r: (r["agree"] - (r["total"] - r["agree"]), r["pct"]), reverse=True)
+    return out[:5]
+
+
+@router.post("/trace")
+async def trace_text(request: Request, text: str = Form(""), prof: dict = Depends(require_professor)):
+    return render(request, "monitor/trace.html", code="", results=[], text=text, fp=trace_by_text(prof, text) if text.strip() else [])
+
+
 @router.get("/trace")
 async def trace(request: Request, code: str = "", prof: dict = Depends(require_professor)):
     code = code.strip().upper().lstrip("#")
