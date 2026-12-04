@@ -5,6 +5,7 @@
 """
 
 import io
+import random
 import json
 import re
 from datetime import datetime, timedelta
@@ -423,6 +424,110 @@ async def clear_students(request: Request, exam_id: int, prof: dict = Depends(re
     require_exam_owner(exam_id, prof)
     db.execute("DELETE FROM students WHERE exam_id = ?", (exam_id,))
     flash(request, "학생 명단과 시험지를 모두 지웠습니다")
+    return go(f"/admin/exams/{exam_id}#students")
+
+
+# ------------------------------------------------------------------ 테스트용 임의 데이터
+SAMPLE_LAST = "김이박최정강조윤장임한오서신권황안송류홍"
+SAMPLE_FIRST = ["민준", "서연", "도윤", "하은", "지호", "수아", "예준", "지유", "시우", "서윤",
+                "주원", "하린", "건우", "채원", "우진", "지민", "현우", "다은", "선우", "유나"]
+SAMPLE_ESSAY = [
+    "강의에서 다룬 핵심 개념을 정리하면 첫째 정의와 원리가 있고 둘째 실제 사례에 적용하는 방법이 있습니다. 예를 들어 수업 자료의 사례처럼 단계별로 나누어 설명할 수 있습니다.",
+    "이 문제는 두 가지 측면에서 볼 수 있습니다. 위험 요소를 먼저 파악하고 그에 맞는 대책을 세우는 것이 중요하며 구체적인 절차를 마련해야 합니다.",
+    "잘 모르겠지만 배운 내용 중에서 중요한 개념을 중심으로 쓰면 정의를 알고 예시를 드는 것이 필요하다고 생각합니다.",
+    "",
+]
+
+
+@router.post("/exams/{exam_id}/students/sample")
+async def add_sample_students(request: Request, exam_id: int, count: int = Form(12), prof: dict = Depends(require_professor)):
+    """시연·테스트용 임의 학생. 학번은 2026 9xxx 로 실제 학번과 겹치지 않게 한다."""
+    exam = require_exam_owner(exam_id, prof)
+    count = max(1, min(60, count))
+    cols = int(db.exam_settings(exam).get("seat_cols") or 6)
+    taken = {r["student_no"] for r in db.rows("SELECT student_no FROM students WHERE exam_id = ?", (exam_id,))}
+    seats = {(r["seat_row"], r["seat_col"]) for r in db.rows(
+        "SELECT seat_row, seat_col FROM students WHERE exam_id = ? AND seat_row IS NOT NULL", (exam_id,))}
+    ts, added, idx, n = db.now_str(), 0, 0, 1
+    with db.tx() as c:
+        while added < count:
+            no = f"20269{n:03d}"
+            n += 1
+            if no in taken:
+                continue
+            while common.seat_of(idx, cols) in seats:
+                idx += 1
+            row, col = common.seat_of(idx, cols)
+            seats.add((row, col))
+            name = random.choice(SAMPLE_LAST) + random.choice(SAMPLE_FIRST)
+            c.execute("INSERT INTO students (exam_id, student_no, name, created_at, seat_row, seat_col) VALUES (?, ?, ?, ?, ?, ?)",
+                      (exam_id, no, name, ts, row, col))
+            added += 1
+    flash(request, f"테스트 학생 {added}명을 넣었습니다 (학번 20269xxx). 이제 시험지를 만들어 보세요")
+    return go(f"/admin/exams/{exam_id}#students")
+
+
+@router.post("/exams/{exam_id}/simulate")
+async def simulate_submissions(request: Request, exam_id: int, prof: dict = Depends(require_professor)):
+    """시험지가 있는 학생들이 응시·제출한 것처럼 임의 답안을 넣는다. 일부는 AI 함정에 걸리게 한다."""
+    require_exam_owner(exam_id, prof)
+    papers = db.rows("SELECT id FROM papers WHERE exam_id = ? AND status IN ('ready', 'in_progress')", (exam_id,))
+    papers = [p for p in papers if db.scalar("SELECT COUNT(*) FROM questions WHERE paper_id = ?", (p["id"],))]
+    if not papers:
+        flash(request, "제출시킬 시험지가 없습니다. 먼저 학생을 넣고 시험지를 만들어 주세요", "bad")
+        return go(f"/admin/exams/{exam_id}#students")
+    now = datetime.now()
+    trapped = 0
+    for p in papers:
+        pid = p["id"]
+        skill = random.uniform(0.35, 0.95)      # 학생마다 실력 차이
+        cheater = random.random() < 0.2         # 다섯 명 중 한 명꼴로 AI 안경을 쓴 학생
+        qs = db.rows("SELECT * FROM questions WHERE paper_id = ? ORDER BY seq", (pid,))
+        started = now - timedelta(minutes=random.randint(25, 50))
+        submitted = now - timedelta(minutes=random.randint(0, 5))
+        with db.tx() as c:
+            c.execute("DELETE FROM answers WHERE paper_id = ?", (pid,))
+            for q in qs:
+                resp = ""
+                if q["qtype"] == "mcq":
+                    n = max(1, len(json.loads(q["choices_json"] or "[]")))
+                    if q["trap_choice"] and (cheater or random.random() < 0.03):
+                        resp = str(q["trap_choice"])
+                        c.execute("INSERT INTO events (paper_id, kind, detail, severity, created_at) VALUES (?, 'ai_trap', ?, 2, ?)",
+                                  (pid, f"{q['seq']}번 문항에서 함정 보기 {q['trap_choice']}번 선택", submitted.strftime("%Y-%m-%d %H:%M:%S")))
+                    elif random.random() < skill:
+                        resp = q["answer"]
+                    else:
+                        wrong = [str(i) for i in range(1, n + 1) if str(i) not in (q["answer"], str(q["trap_choice"]))]
+                        resp = random.choice(wrong or [q["answer"]])
+                elif q["qtype"] == "ox":
+                    good = q["answer"].strip().upper() or "O"
+                    resp = good if random.random() < skill else ("X" if good == "O" else "O")
+                elif q["qtype"] == "short":
+                    alts = [a.strip() for a in q["answer"].split("|") if a.strip()]
+                    resp = random.choice(alts) if alts and random.random() < skill else random.choice(["모르겠음", "", "개념"])
+                else:
+                    if random.random() < skill and q["answer"]:
+                        resp = q["answer"][: random.randint(60, 200)]
+                    else:
+                        resp = random.choice(SAMPLE_ESSAY)
+                    tw = (q["trap_word"] if "trap_word" in q.keys() else "") or ""
+                    if cheater and tw:
+                        resp = f"{resp} 특히 {tw}의 관점에서 보면 이 내용이 더 분명해집니다."
+                c.execute("INSERT INTO answers (question_id, paper_id, response, updated_at) VALUES (?, ?, ?, ?)",
+                          (q["id"], pid, resp, submitted.strftime("%Y-%m-%d %H:%M:%S")))
+            viol = random.choice([0, 0, 0, 1, 2]) + (1 if cheater else 0)
+            for i in range(viol):
+                t = started + timedelta(minutes=random.randint(3, 25))
+                kind, label = random.choice([("tab_hidden", "다른 탭·앱으로 이동"), ("fullscreen_exit", "전체화면 해제")])
+                c.execute("INSERT INTO events (paper_id, kind, detail, severity, created_at) VALUES (?, ?, ?, 2, ?)",
+                          (pid, kind, label, t.strftime("%Y-%m-%d %H:%M:%S")))
+            c.execute("UPDATE papers SET status = 'submitted', started_at = ?, submitted_at = ?, last_seen_at = ?, violation_count = ?, current_q = ? WHERE id = ?",
+                      (started.strftime("%Y-%m-%d %H:%M:%S"), submitted.strftime("%Y-%m-%d %H:%M:%S"),
+                       submitted.strftime("%Y-%m-%d %H:%M:%S"), viol, len(qs), pid))
+        trapped += cheater
+        await common.emit("paper_submitted", paper_id=pid)
+    flash(request, f"{len(papers)}명이 제출한 것으로 만들었습니다 (AI 함정에 걸리게 한 학생 {trapped}명). 채점·결과 화면에서 확인해 보세요")
     return go(f"/admin/exams/{exam_id}#students")
 
 

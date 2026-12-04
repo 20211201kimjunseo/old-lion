@@ -140,8 +140,8 @@
       <div class="card-head">
         <div><h3>문항 구성표</h3><small class="muted">유형마다 몇 문제, 문제당 몇 점, 난이도, 출제 범위를 정합니다. 모든 학생이 같은 구성으로 서로 다른 문제를 받습니다.</small></div>
         <div class="row" style="gap:6px">
-          <small class="muted">프리셋</small>
-          {% for key, p in presets.items() %}<button type="button" class="btn sm" data-preset='{{ p.rows|tojson }}'>{{ p.label }}</button>{% endfor %}
+          <small class="muted">틀 불러오기</small>
+          {% for key, p in presets.items() %}<button type="button" class="btn sm" data-preset='{{ p.rows|tojson }}' title="{% for r in p.rows %}{{ QTYPE_LABELS[r[0]] }} {{ r[1] }}문항{{ ', ' if not loop.last }}{% endfor %}">{{ p.label }}</button>{% endfor %}
         </div>
       </div>
       <div class="table-wrap">
@@ -249,6 +249,18 @@
       </table>
     </div>
     <div class="stack">
+      <div class="card" style="border-style:dashed">
+        <h3>테스트 데이터</h3>
+        <small class="muted">실제 학생 없이 전체 흐름을 돌려 볼 때 씁니다. 학번 20269xxx 로 들어갑니다.</small>
+        <form method="post" action="/admin/exams/{{ exam.id }}/students/sample" class="row" style="gap:6px;margin-top:10px">
+          <select name="count" style="width:auto">{% for n in [6, 12, 18, 30] %}<option value="{{ n }}" {{ 'selected' if n == 12 }}>{{ n }}명</option>{% endfor %}</select>
+          <button class="btn sm">🧪 임의 학생 추가</button>
+        </form>
+        <form method="post" action="/admin/exams/{{ exam.id }}/simulate" style="margin-top:8px"
+              data-confirm="시험지가 있는 학생 모두를 임의 답안으로 제출 처리할까요? 일부는 AI 함정에 걸리게 하고 탭 이탈도 섞습니다.">
+          <button class="btn sm">📝 임의 답안 제출시키기</button>
+        </form>
+      </div>
       <form method="post" action="/admin/exams/{{ exam.id }}/students" enctype="multipart/form-data" class="card">
         <h3>명단 추가</h3>
         <label class="field"><span>붙여넣기</span>
@@ -474,6 +486,8 @@
   initial.forEach(addRow); if (!initial.length) addRow(); sum();
   document.getElementById("bp-add").onclick = () => { addRow(); sum(); };
   document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => {
+    if (body.children.length && !confirm(`지금 구성표를 '${b.textContent}' 틀로 바꿀까요?
+(${b.title})`)) return;
     body.innerHTML = "";
     JSON.parse(b.dataset.preset).forEach(r => addRow({ qtype: r[0], count: r[1], points: r[2], difficulty: r[3] }));
     sum();
