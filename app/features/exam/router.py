@@ -38,6 +38,8 @@ EVENT_TYPES = {
     "screen_change": ("화면 크기 급변 (화면 공유·분할 의심)", 1),
     "idle_long": ("오랫동안 입력 없음", 0),
     "submit": ("제출", 0),
+    # AI 함정 보기 선택은 위반 횟수에 넣지 않고(자동 제출 안 함) 조용히 기록만 한다
+    "ai_trap": ("AI 함정 보기 선택", 2),
     "auto_submit_time": ("시간 종료 자동 제출", 0),
     "auto_submit_violation": ("위반 누적 자동 제출", 2),
 }
@@ -94,7 +96,10 @@ async def submit_paper(paper_id: int, kind: str = "submit", detail: str = "") ->
 
 def public_question(q: dict) -> dict:
     """학생에게 보내는 문항 (정답·해설·채점기준 빼고)"""
-    return {k: q[k] for k in ("id", "seq", "qtype", "prompt", "choices", "points")}
+    # 함정 보기 번호(trap_choice)는 절대 보내지 않는다. 유도 문구만 화면에 흐리게 깐다
+    out = {k: q[k] for k in ("id", "seq", "qtype", "prompt", "choices", "points")}
+    out["hint"] = q.get("trap_hint") or ""
+    return out
 
 
 # ------------------------------------------------------------------ 입장
@@ -227,9 +232,14 @@ async def save_answer(request: Request, body: AnswerBody):
     if datetime.now() > deadline(paper, exam) + timedelta(seconds=GRACE_SECONDS):
         await submit_paper(paper["id"], "auto_submit_time")
         raise HTTPException(409, "시험 시간이 끝나 자동 제출되었습니다")
-    if not db.scalar("SELECT 1 FROM questions WHERE id = ? AND paper_id = ?", (body.question_id, paper["id"])):
+    q = db.row("SELECT seq, qtype, trap_choice FROM questions WHERE id = ? AND paper_id = ?", (body.question_id, paper["id"]))
+    if not q:
         raise HTTPException(404)
     existing = db.row("SELECT * FROM answers WHERE question_id = ?", (body.question_id,))
+    trap = q["trap_choice"] and q["qtype"] == "mcq" and body.response.strip() == str(q["trap_choice"])
+    if trap and (not existing or existing["response"] != body.response):
+        # 위반 횟수는 올리지 않는다 → 학생은 눈치채지 못하고, 교수 화면에만 남는다
+        db.log_event(paper["id"], "ai_trap", f"{q['seq']}번 문항에서 함정 보기 {q['trap_choice']}번 선택", 2)
     flagged = int(body.flagged) if body.flagged is not None else (existing["flagged"] if existing else 0)
     if existing:
         db.execute("UPDATE answers SET response = ?, flagged = ?, updated_at = ? WHERE id = ?",

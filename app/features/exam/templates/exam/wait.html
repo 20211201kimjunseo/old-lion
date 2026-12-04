@@ -29,6 +29,7 @@
       {% if s.require_fullscreen %}<li>시험은 <b>전체화면</b>에서만 진행됩니다. 해제하면 기록됩니다.</li>{% endif %}
       <li>다른 탭·프로그램으로 이동{% if s.block_copy_paste %}, 복사·붙여넣기{% endif %}는 위반으로 기록됩니다.{% if s.max_violations %} <b>{{ s.max_violations }}회</b>가 되면 자동 제출됩니다.{% endif %}</li>
       <li>AI 안경·스마트워치 등 착용형 기기는 지금 벗어서 가방에 넣어 주세요.</li>
+      {% if s.ai_trap_enabled and s.ai_trap_warn_students %}<li>일부 문항에는 <b>AI 가 화면을 읽을 때만 속는 장치</b>가 숨어 있습니다. AI 가 알려준 답을 그대로 옮기면 기록이 남습니다. 문제는 직접 읽고 푸세요.</li>{% endif %}
       <li>답안은 자동 저장되며, 시간이 끝나면 자동 제출됩니다.</li>
     </ul>
     <label class="check"><input type="checkbox" id="agree"><div><b>위 규칙을 읽었고 지키겠습니다</b></div></label>

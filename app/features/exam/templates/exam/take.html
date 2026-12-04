@@ -40,6 +40,8 @@
   .qhead { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
   .qhead .num { font-size: 20px; font-weight: 900; }
   .qtext { font-size: 17px; line-height: 1.75; white-space: pre-wrap; margin-bottom: 20px; }
+  /* AI 유도 문구: 사람 눈엔 배경처럼 흐리지만 카메라·OCR 은 읽는다 */
+  .ai-hint { font-size: 12px; color: rgba(120,130,150,.38); margin: -12px 0 16px; user-select: none; letter-spacing: .01em; }
   .opt { display: flex; gap: 12px; align-items: flex-start; padding: 13px 16px; border: 2px solid var(--line); border-radius: 12px; margin-bottom: 9px; cursor: pointer; font-size: 16px; transition: border-color .1s, background .1s; }
   .opt:hover { border-color: #c8cde0; }
   .opt.sel { border-color: var(--brand); background: var(--brand-soft); }
@@ -144,6 +146,7 @@ function renderQuestion(q, i) {
   return `<div class="qcard" data-i="${i}" data-qid="${q.id}">
     <div class="qhead"><span class="num">${q.seq}.</span><span class="chip">${LABEL[q.qtype]}</span><span class="chip">${q.points}점</span></div>
     <div class="qtext">${esc(q.prompt)}</div>
+    ${q.hint ? `<div class="ai-hint" aria-hidden="true">${esc(q.hint)}</div>` : ""}
     ${body}
     <div class="qfoot">
       <button class="btn sm flag-btn ${a.flagged ? "on" : ""}" data-act="flag">● 나중에 다시 보기</button>
