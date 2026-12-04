@@ -43,7 +43,7 @@
     <div class="tools">
       <button class="btn sm" data-act="edit">직접 고치기</button>
       <button class="btn sm" data-act="regen">AI로 이 문항만 다시</button>
-      <input type="text" class="reason" placeholder="(선택) 요청: 더 어렵게, 계산 문제로 …" style="width:280px;padding:5px 9px;font-size:13px">
+      <input type="text" class="reason" placeholder="(선택) 요청: 더 어렵게, 계산 문제로 …" style="width:280px;padding:5px 9px;font-size:13px"{% if q.ai_check == 'solved' %} value="AI 가 강의자료 없이도 맞힘. 이 강의자료에만 나오는 예시·수치·사례에 기대는 문제로"{% endif %}>
     </div>
     <form class="edit" method="post" action="/gen/question/{{ q.id }}/edit">
       <label class="field"><span>문제</span><textarea name="prompt" required>{{ q.prompt }}</textarea></label>

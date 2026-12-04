@@ -553,11 +553,80 @@ async def regenerate_question(question_id: int, reason: str = "") -> dict:
         add_trap(new, rng)  # 함정 문항이었으면 새 문항에도 함정 유지
     db.execute(
         """UPDATE questions SET prompt = ?, choices_json = ?, answer = ?, explanation = ?, rubric = ?, topic = ?, difficulty = ?,
-               trap_choice = ?, trap_hint = ? WHERE id = ?""",
+               trap_choice = ?, trap_hint = ?, ai_check = '' WHERE id = ?""",
         (new["prompt"], json.dumps(new["choices"], ensure_ascii=False), new["answer"], new["explanation"], new["rubric"],
          new["topic"], new["difficulty"], new["trap_choice"], new["trap_hint"], question_id),
     )
     return new
+
+
+# ------------------------------------------------------------------ AI 풀이 검사
+# AI 안경으로 문제를 찍어 물어보는 상황을 흉내 낸다: 강의자료 없이 문제와 보기만 주고 답하게 한다.
+# 자료 없이도 맞히는 문항은 'AI 가 풀 수 있는 문항'으로 표시해 교수가 바꿀 수 있게.
+SOLVE_SCHEMA = {
+    "type": "object",
+    "properties": {"answer": {"type": "string", "description": "객관식은 보기 번호, OX 는 O/X, 단답은 답 한 단어"}},
+    "required": ["answer"], "additionalProperties": False,
+}
+SOLVE_SYSTEM = "학생이 보낸 문제를 풀어 정답만 짧게 답하는 학습 도우미입니다. 모르면 가장 그럴듯한 답을 고릅니다."
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[\s()\[\]{}.,·'\"]", "", str(s)).lower()
+
+
+def _is_correct(q: dict, got: str) -> bool:
+    got = str(got).strip()
+    if q["qtype"] == "mcq":
+        m = re.search(r"\d+", got)
+        return bool(m) and m.group() == str(q["answer"]).strip()
+    if q["qtype"] == "ox":
+        return got[:1].upper() == str(q["answer"]).strip().upper()[:1]
+    return any(_norm(a) and _norm(a) in _norm(got) for a in str(q["answer"]).split("|"))
+
+
+async def ai_solve_check(exam_id: int) -> dict:
+    """응시 전 시험지의 객관식·OX·단답 문항을 자료 없이 AI 에게 풀려 본다. 같은 문항(본문+보기)은 한 번만."""
+    rows = db.rows("""SELECT q.* FROM questions q JOIN papers p ON p.id = q.paper_id
+                      WHERE p.exam_id = ? AND q.qtype IN ('mcq', 'ox', 'short')""", (exam_id,))
+    groups: dict[tuple, list[dict]] = {}
+    for q in rows:
+        groups.setdefault((q["prompt"], q["choices_json"]), []).append(q)
+    if not groups:
+        return {"checked": 0, "solved": 0}
+    sem = asyncio.Semaphore(max(1, config.LLM_CONCURRENCY))
+
+    async def one(q: dict) -> str:
+        if not llm.is_live():
+            return "failed"
+        text = q["prompt"]
+        if q["qtype"] == "mcq":
+            choices = json.loads(q["choices_json"] or "[]")
+            text += "\n" + "\n".join(f"{i}. {c}" for i, c in enumerate(choices, 1))
+        async with sem:
+            try:
+                data = await llm.complete_json(system=SOLVE_SYSTEM, user="이 문제 답 알려줘.\n\n" + text,
+                                               schema=SOLVE_SCHEMA, effort="low", max_tokens=4000)
+            except llm.LLMError:
+                return "refused"
+        return "solved" if _is_correct(q, data.get("answer", "")) else "failed"
+
+    keys = list(groups)
+    results = await asyncio.gather(*[one(groups[k][0]) for k in keys])
+    with db.tx() as c:
+        for k, r in zip(keys, results):
+            for q in groups[k]:
+                c.execute("UPDATE questions SET ai_check = ? WHERE id = ?", (r, q["id"]))
+    return {"checked": len(keys), "solved": sum(r == "solved" for r in results)}
+
+
+def ai_check_summary(exam_id: int) -> dict:
+    r = db.row("""SELECT COUNT(DISTINCT q.prompt) AS total,
+                         COUNT(DISTINCT CASE WHEN q.ai_check = 'solved' THEN q.prompt END) AS solved,
+                         COUNT(DISTINCT CASE WHEN q.ai_check != '' THEN q.prompt END) AS checked
+                  FROM questions q JOIN papers p ON p.id = q.paper_id
+                  WHERE p.exam_id = ? AND q.qtype IN ('mcq', 'ox', 'short')""", (exam_id,))
+    return dict(r) if r else {"total": 0, "solved": 0, "checked": 0}
 
 
 # ------------------------------------------------------------------ 겹침 검사

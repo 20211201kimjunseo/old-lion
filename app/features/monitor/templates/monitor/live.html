@@ -2,6 +2,10 @@
 {% block title %}실시간 감독 · {{ exam.title }}{% endblock %}
 {% block head %}
 <style>
+  .proctor summary { cursor: pointer; list-style: none; }
+  .proctor summary::-webkit-details-marker { display: none; }
+  .proctor summary::before { content: '▸ '; color: var(--muted); }
+  .proctor[open] summary::before { content: '▾ '; }
   .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
   .seat { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; position: relative; cursor: pointer; transition: transform .1s; }
   .seat:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
@@ -47,6 +51,18 @@
   <div class="stat"><div class="label">위반 있음</div><div class="value" style="color:var(--bad)" id="c-flag">-</div><div class="sub">AI 함정 <b id="c-trap">0</b>명</div></div>
   <div class="stat"><div class="label">제출</div><div class="value" style="color:var(--ok)" id="c-sub">-</div></div>
 </div>
+
+<details class="card proctor" style="margin-bottom:18px">
+  <summary><b>현장 감독 체크리스트 · AI 안경</b> <small class="muted">화면 쪽 장치만으로는 다 막을 수 없어 교실에서 함께 확인할 것</small></summary>
+  <div class="grid c2" style="margin-top:12px;gap:6px 24px">
+    <label class="check"><input type="checkbox"><div><b>안경 테 확인</b><small class="muted">경첩·다리가 유난히 두껍거나 코받침 위(브리지)가 큰 테, 렌즈 옆 작은 구멍(카메라)</small></div></label>
+    <label class="check"><input type="checkbox"><div><b>표시등 확인</b><small class="muted">촬영 중 켜지는 테 앞쪽 작은 불빛. 시험 중 깜박이면 바로 확인</small></div></label>
+    <label class="check"><input type="checkbox"><div><b>카메라 가리기</b><small class="muted">도수 안경을 뺏기 어려우면 테 카메라 부분에 마스킹 테이프를 붙이게 함</small></div></label>
+    <label class="check"><input type="checkbox"><div><b>행동 관찰</b><small class="muted">혼잣말·중얼거림, 화면을 오래 정면 응시한 뒤 위쪽(안경 화면)으로 시선, 귀 쪽 손짓</small></div></label>
+    <label class="check"><input type="checkbox"><div><b>휴대폰·이어폰 보관</b><small class="muted">안경과 연결되는 휴대폰을 가방에 넣어 앞쪽에 보관</small></div></label>
+    <label class="check"><input type="checkbox"><div><b>위반 기록과 대조</b><small class="muted">AI 함정 보기 선택·함정 단어가 뜬 학생의 자리부터 확인</small></div></label>
+  </div>
+</details>
 
 <div class="grid side">
   <div>

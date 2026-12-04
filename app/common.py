@@ -227,9 +227,9 @@ def join_sample_exam(exam: dict, student_no: str, name: str) -> dict | None:
                         (exam["id"], student["id"], new_trace_code(), ts, tmpl["version"]))
         pid = cur.lastrowid
         c.execute("""INSERT INTO questions (paper_id, seq, qtype, prompt, choices_json, answer, explanation, rubric, points, topic,
-                         difficulty, trap_choice, trap_hint, common_key, trap_word, source)
+                         difficulty, trap_choice, trap_hint, common_key, trap_word, source, ai_check)
                      SELECT ?, seq, qtype, prompt, choices_json, answer, explanation, rubric, points, topic,
-                         difficulty, trap_choice, trap_hint, common_key, trap_word, source FROM questions WHERE paper_id = ?""",
+                         difficulty, trap_choice, trap_hint, common_key, trap_word, source, ai_check FROM questions WHERE paper_id = ?""",
                   (pid, tmpl["id"]))
     return db.row("SELECT * FROM papers WHERE id = ?", (pid,))
 

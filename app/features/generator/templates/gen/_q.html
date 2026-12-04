@@ -10,6 +10,9 @@
     {% if q.common_key %}<span class="chip info">전원 공통</span>{% endif %}
     {% if q.trap_choice %}<span class="chip bad">AI 함정 {{ q.trap_choice }}번</span>{% endif %}
     {% if q.trap_word %}<span class="chip bad">함정 단어 '{{ q.trap_word }}'</span>{% endif %}
+    {% if q.ai_check == 'solved' %}<span class="chip bad" title="강의자료 없이 문제만 보고 AI 가 정답을 맞혔습니다. AI 안경에 취약합니다.">AI가 맞힘</span>
+    {% elif q.ai_check == 'failed' %}<span class="chip ok" title="강의자료 없이는 AI 가 틀렸습니다">AI가 못 맞힘</span>
+    {% elif q.ai_check == 'refused' %}<span class="chip" title="AI 가 답을 거절했습니다">AI 거절</span>{% endif %}
   </div>
   <div class="qv-prompt">{{ q.prompt }}</div>
   {% if q.qtype == 'mcq' %}

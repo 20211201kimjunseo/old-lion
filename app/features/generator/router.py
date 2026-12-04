@@ -53,7 +53,18 @@ async def gen_page(request: Request, exam_id: int, prof: dict = Depends(require_
         request, "gen/index.html",
         exam=exam, blueprints=blueprints, q_count=q_count, total_points=total_points, mat=mat, papers=papers,
         job=db.latest_job(exam_id, "generate"), live=llm.is_live(), llm_mode=llm.mode_label(),
+        ai_check=service.ai_check_summary(exam_id),
     )
+
+
+@router.post("/{exam_id}/ai-check")
+async def ai_check(exam_id: int, prof: dict = Depends(require_professor)):
+    """AI 안경처럼 문제만 보고(강의자료 없이) AI 가 맞히는지 검사"""
+    require_exam_owner(exam_id, prof)
+    if not llm.is_live():
+        raise HTTPException(400, "AI 가 연결되어 있어야 검사할 수 있습니다")
+    result = await service.ai_solve_check(exam_id)
+    return {**result, **service.ai_check_summary(exam_id)}
 
 
 class StartBody(BaseModel):
@@ -158,9 +169,9 @@ async def edit_question(
         hint = q["trap_hint"].replace(f"{q['trap_choice']}번", f"{trap}번") if q["trap_hint"] and q["trap_choice"] else service.TRAP_HINTS[0].format(n=trap)
     db.execute(
         """UPDATE questions SET prompt = ?, choices_json = ?, answer = ?, explanation = ?, rubric = ?, points = ?,
-               trap_choice = ?, trap_hint = ? WHERE id = ?""",
+               trap_choice = ?, trap_hint = ?, ai_check = CASE WHEN prompt = ? THEN ai_check ELSE '' END WHERE id = ?""",
         (prompt.strip(), json.dumps(choice_list, ensure_ascii=False), answer.strip(), explanation.strip(), rubric.strip(), points,
-         trap, hint, question_id),
+         trap, hint, prompt.strip(), question_id),
     )
     flash(request, f"{q['seq']}번 문항을 고쳤습니다")
     return RedirectResponse(f"/gen/paper/{paper['id']}#q{q['seq']}", status_code=303)
