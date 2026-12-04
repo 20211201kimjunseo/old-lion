@@ -36,6 +36,7 @@ EVENT_LABELS = {
     "watermark_tamper": "워터마크 제거 시도", "multi_session": "동시 접속", "screen_change": "화면 크기 급변",
     "submit": "제출", "auto_submit_time": "시간 종료 자동 제출", "auto_submit_violation": "위반 누적 자동 제출",
     "ai_trap": "AI 함정", "grade_error": "채점 오류", "force_submit": "교수가 강제 제출", "reopen": "교수가 재응시 허용",
+    "process_flag": "답안 입력 의심",  # features/process
 }
 
 

@@ -231,7 +231,7 @@ async def take(request: Request):
         "currentQ": paper["current_q"],
         "settings": s,
         "violations": paper["violation_count"],
-        "demo": bool(exam.get("is_sample")),   # 예시 시험에서만 '카메라가 보는 화면' 시연 버튼
+        "demo": bool(exam.get("is_sample")) and exam["access_code"] == common.SAMPLE_CODE,   # 예시 시험에서만 '카메라가 보는 화면' 시연 버튼
         # 문제 글 맨 앞 머리말 (GUARD_TEXT)
         "guard": (GUARD_TEXT.format(title=exam["title"].removeprefix("[예시]").strip() or exam["course"])
                   if s.get("ai_guard_enabled", True) else ""),

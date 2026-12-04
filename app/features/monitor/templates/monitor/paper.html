@@ -20,6 +20,7 @@
   <div><h1 class="mb0">{{ paper.student_name }} <small class="muted mono">{{ paper.student_no }}</small></h1>
     <p>#{{ paper.trace_code }} · 시작 {{ paper.started_at|dt('%H:%M:%S') }} · 제출 {{ paper.submitted_at|dt('%H:%M:%S') }} · 위반 {{ paper.violation_count }}회</p></div>
   <div class="row">
+    <a class="btn" href="/process/{{ exam.id }}/paper/{{ paper.id }}">답안 입력 기록</a>
     {% if prev_id %}<a class="btn" href="/monitor/{{ exam.id }}/paper/{{ prev_id }}">← 이전</a>{% endif %}
     <div class="stat" style="padding:8px 16px"><div class="label">점수</div><div class="value" style="font-size:24px">{{ paper.score|score }} / {{ paper.max_score|score }}</div></div>
     {% if next_id %}<a class="btn" href="/monitor/{{ exam.id }}/paper/{{ next_id }}">다음 →</a>{% endif %}

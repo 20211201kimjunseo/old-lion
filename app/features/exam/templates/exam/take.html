@@ -143,6 +143,7 @@
 <script src="/static/exam/watermark.js"></script>
 <script src="/static/exam/proctor.js"></script>
 <script src="/static/exam/temporal.js"></script>
+<script src="/static/process/recorder.js"></script>
 <script>
 const CFG = {{ config|tojson }};
 const S = CFG.settings, Q = CFG.questions, A = CFG.answers;
@@ -350,7 +351,10 @@ Proctor.init({
     if (limit && n >= limit - 1 && n < limit) toast(`경고: 한 번 더 위반하면 자동 제출됩니다`, "bad", 6000);
   },
 });
+Temporal.setGhostRate(S.ghost_per_sec, S.ghost_cycle);
 render();
+// 답안 입력 기록 (features/process): 서술형·단답 칸의 입력 흐름만 기록
+if (window.ProcessRecorder) ProcessRecorder.start({ scope: "exam", keyOf: el => +el.closest(".qcard").dataset.qid });
 if (CFG.demo) {
   const bar = document.createElement("div");
   bar.className = "demo-bar";

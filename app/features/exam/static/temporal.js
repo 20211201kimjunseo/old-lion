@@ -14,7 +14,8 @@ window.Temporal = (() => {
   const items = [];
   let phase = 0, frame = 0, mode = "live", hz = 60, plainMode = false, started = false;
   const ghosts = new Set();
-  let ghostTimer = null;
+  let ghostTimer = null, ghostPerSec = 4;   // 1초에 번쩍이는 횟수 (시험 설정 ghost_per_sec)
+  let ghostCycle = 0;                       // 0 = 무작위로 가끔 번쩍 / N = N프레임마다 가짜 1프레임 (3 이면 진짜 2 : 가짜 1)
 
   // ---------------------------------------------------------------- 점 프레임 만들기
   function makeMask(it) {
@@ -83,6 +84,11 @@ window.Temporal = (() => {
       phase ^= 1;
       for (const it of items) it.ctx.putImageData(it.frames[phase], 0, 0);
       if (phase === 1 && frame % REFRESH_FRAMES < 2) for (const it of items) makeFrames(it);
+      // 고정 비율: N프레임마다 한 프레임만 가짜 문제
+      if (ghostCycle && ghosts.size) {
+        const on = frame % ghostCycle === 0;
+        ghosts.forEach(g => { if (!g.isConnected) ghosts.delete(g); else g.classList.toggle("on", on); });
+      }
     }
     requestAnimationFrame(loop);
   }
@@ -105,19 +111,24 @@ window.Temporal = (() => {
     items.length = 0;
   }
 
-  // 가짜 문제: 0.4~1초마다 한 프레임만 보인다 (보이게 한 다음 프레임에 감춤)
+  // 가짜 문제: 평균 1/ghostPerSec 초마다(±50% 무작위) 한 프레임만 보인다 (보이게 한 다음 프레임에 감춤)
   function scheduleGhost() {
+    const mean = 1000 / ghostPerSec;
     clearTimeout(ghostTimer);
     ghostTimer = setTimeout(() => {
       for (const g of [...ghosts]) if (!g.isConnected) ghosts.delete(g);
-      if (mode === "live" && ghosts.size) {
+      if (mode === "live" && ghosts.size && !ghostCycle) {
         requestAnimationFrame(() => {
           ghosts.forEach(g => g.classList.add("on"));
           requestAnimationFrame(() => { if (mode === "live") ghosts.forEach(g => g.classList.remove("on")); });
         });
       }
       scheduleGhost();
-    }, 400 + Math.random() * 600);
+    }, mean * (0.5 + Math.random()));
+  }
+  function setGhostRate(n, cycle) {
+    ghostPerSec = Math.max(1, Math.min(10, +n || 4));
+    ghostCycle = +cycle >= 2 ? Math.min(10, Math.round(+cycle)) : 0;
   }
 
   function start() {
@@ -143,5 +154,5 @@ window.Temporal = (() => {
     }
   }
 
-  return { mount, show, get hz() { return hz; }, get plain() { return plainMode; } };
+  return { mount, show, setGhostRate, get hz() { return hz; }, get plain() { return plainMode; } };
 })();
