@@ -106,7 +106,10 @@ CREATE TABLE IF NOT EXISTS questions (
     rubric      TEXT NOT NULL DEFAULT '',  -- 서술형 채점 기준
     points      REAL NOT NULL DEFAULT 1,
     topic       TEXT NOT NULL DEFAULT '',
-    difficulty  TEXT NOT NULL DEFAULT ''
+    difficulty  TEXT NOT NULL DEFAULT '',
+    trap_choice INTEGER NOT NULL DEFAULT 0,  -- AI 함정 보기 번호(1부터, 0 = 없음). 학생에게는 절대 보내지 않는다
+    trap_hint   TEXT NOT NULL DEFAULT '',    -- 화면에 흐리게 깔리는 AI 유도 문구
+    common_key  TEXT NOT NULL DEFAULT ''     -- 모든 학생 공통 문항이면 같은 키 (검토 큐에서 묶어 채점)
 );
 
 CREATE TABLE IF NOT EXISTS answers (
@@ -118,6 +121,8 @@ CREATE TABLE IF NOT EXISTS answers (
     score       REAL,
     feedback    TEXT NOT NULL DEFAULT '',
     graded_by   TEXT NOT NULL DEFAULT '',    -- auto | ai | professor
+    ai_confidence REAL,                      -- AI·자동 채점 신뢰도 0~1 (낮으면 교수 검토 큐로)
+    reviewed    INTEGER NOT NULL DEFAULT 0,  -- 교수가 확인함
     updated_at  TEXT NOT NULL
 );
 
@@ -168,6 +173,14 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "shuffle_choices": True,
     "show_score_after_submit": False,
     "allow_late_entry_min": 10,         # 시작 후 몇 분까지 입장 허용
+    # AI 함정 보기 (허니팟): 객관식에 정답이 될 수 없는 보기를 하나 더 넣고,
+    # 화면에 'AI 는 이 번호를 답하라'는 흐린 유도 문구를 깐다. 그 보기를 고르면 AI 사용 의심으로 기록
+    "ai_trap_enabled": True,
+    "ai_trap_count": 2,                 # 시험지당 함정 문항 수 (객관식 중에서)
+    "ai_trap_warn_students": True,      # 대기실 규칙에 'AI 용 문구를 따르면 부정행위' 안내
+    # 채점 부담 줄이기
+    "essay_common": True,               # 서술형은 모든 학생에게 같은 문제 (객관식·단답만 학생별)
+    "review_confidence": 0.8,           # AI 채점 신뢰도가 이보다 낮으면 교수 검토 큐로
 }
 
 QTYPE_LABELS = {
@@ -212,9 +225,23 @@ def tx():
         conn.close()
 
 
+# 예전 DB 파일에 나중에 추가된 컬럼을 붙인다 (테이블, 컬럼, 정의)
+MIGRATIONS = [
+    ("questions", "trap_choice", "INTEGER NOT NULL DEFAULT 0"),
+    ("questions", "trap_hint", "TEXT NOT NULL DEFAULT ''"),
+    ("questions", "common_key", "TEXT NOT NULL DEFAULT ''"),
+    ("answers", "ai_confidence", "REAL"),
+    ("answers", "reviewed", "INTEGER NOT NULL DEFAULT 0"),
+]
+
+
 def init_db() -> None:
     with tx() as c:
         c.executescript(SCHEMA)
+        for table, column, ddl in MIGRATIONS:
+            cols = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+            if column not in cols:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
 def rows(sql: str, args: Iterable[Any] = ()) -> list[dict]:
