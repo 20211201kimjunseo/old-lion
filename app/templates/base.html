@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ SITE_TAGLINE }}{% endblock %} · {{ SITE_NAME }}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%2232%22 height=%2232%22 rx=%229%22 fill=%22%232f5bea%22/><path d=%22m10.5 16.4 3.6 3.6 7.4-7.6%22 fill=%22none%22 stroke=%22white%22 stroke-width=%223.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% block topbar %}
+<header class="topbar">
+  <div class="inner">
+    <a class="logo" href="/">{% include "_logo.html" %}{{ SITE_NAME }}</a>
+    <nav class="topnav">
+      {% if professor %}
+        {% for item in nav_items if item.href != '/exam' %}
+          <a href="{{ item.href }}" class="{{ 'active' if request.url.path.startswith(item.href) and item.href != '/' else '' }}">{{ item.label }}</a>
+        {% endfor %}
+      {% else %}
+        <a href="/#features">기능</a><a href="/#how">이용 방법</a><a href="/#trap">AI 탐지</a><a href="/#faq">자주 묻는 질문</a>
+      {% endif %}
+    </nav>
+    <div class="who">
+      {% if professor %}
+        <span class="avatar" title="{{ professor.name }}">{{ professor.name[:1] }}</span>
+        <span>{{ professor.name }} 님</span>
+        <a href="/logout">로그아웃</a>
+      {% else %}
+        <a href="/exam">시험 응시</a>
+        <a href="/login">로그인</a>
+        <a class="btn primary" href="/signup">무료로 시작하기</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+{% endblock %}
+
+<main class="{% block main_class %}container{% endblock %}">
+  {% if flash %}<div class="alert {{ flash.kind }}">{{ flash.message }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+<script src="/static/js/common.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

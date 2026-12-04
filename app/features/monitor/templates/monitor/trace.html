@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}유출 추적{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>유출 추적</h1>
+  <p>단톡방·커뮤니티·AI 서비스에 올라온 시험 화면 사진의 워터마크에서 <b>#추적 코드</b>(5글자)나 학번을 찾아 입력하세요.</p></div></div>
+<form class="card row" style="margin-bottom:18px">
+  <input type="search" name="code" value="{{ code }}" placeholder="예: K7Q2M 또는 20260001" autofocus style="font-size:20px;font-weight:700;letter-spacing:.1em;max-width:380px">
+  <button class="btn primary lg">찾기</button>
+  <small class="muted">일부만 보여도 됩니다 (예: K7Q). 사진 속 현재 시각으로 찍힌 시점도 대조할 수 있습니다.</small>
+</form>
+{% if code %}
+  {% for r in results %}
+  <div class="card" style="margin-bottom:12px">
+    <div class="row between">
+      <div><h2 class="mb0">{{ r.name }} <small class="muted mono">{{ r.student_no }}</small></h2>
+        <p class="muted mb0">{{ r.course }} {{ r.title }} · {{ r.start_at|dt('%Y.%m.%d %H:%M') }}~{{ r.end_at|dt('%H:%M') }}</p></div>
+      <div style="font-size:28px;font-weight:900;letter-spacing:.12em;color:var(--brand-ink)" class="mono">#{{ r.trace_code }}</div>
+    </div>
+    <hr>
+    <div class="grid c2">
+      <div>
+        <p class="mb0">응시 시작 <b>{{ r.started_at|dt('%H:%M:%S') }}</b> · 제출 <b>{{ r.submitted_at|dt('%H:%M:%S') }}</b> · 위반 <b>{{ r.violation_count }}</b>회</p>
+        <p class="muted" style="font-size:13px">사진 속 시각이 이 응시 시간 안에 있으면 시험 중 촬영입니다.</p>
+        <a class="btn sm" href="/monitor/{{ r.exam_id }}/paper/{{ r.id }}">답안·기록 보기</a>
+      </div>
+      <div>
+        <b>위반 기록</b>
+        {% for e in r.events %}<div style="font-size:13px"><span class="muted">{{ e.created_at[11:19] }}</span> {{ e.label }}</div>{% else %}<p class="muted" style="font-size:13px">없음</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="card empty"><div class="icon">{{ icon("search", 32) }}</div>'{{ code }}' 에 해당하는 시험지가 없습니다.</div>
+  {% endfor %}
+{% endif %}
+{% endblock %}

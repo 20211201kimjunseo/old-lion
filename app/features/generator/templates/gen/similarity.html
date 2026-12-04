@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}겹침 검사{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › <a href="/gen/{{ exam.id }}">AI 출제</a> › 겹침 검사</div>
+<div class="page-head"><div><h1>학생 간 문항 겹침 검사</h1><p>각 문항을 다른 학생의 같은 유형 문항과 비교해 가장 비슷한 정도를 잽니다 (글자 3개 조각 기준).</p></div></div>
+<div class="grid c4" style="margin-bottom:20px">
+  <div class="stat"><div class="label">검사한 시험지</div><div class="value">{{ report.papers }}</div></div>
+  <div class="stat"><div class="label">검사한 문항</div><div class="value">{{ report.questions }}</div></div>
+  <div class="stat"><div class="label">비슷한 문항 비율</div><div class="value" style="color:{{ 'var(--ok)' if report.dup_ratio < 0.1 else 'var(--warn)' }}">{{ (report.dup_ratio * 100)|round(1) }}%</div><div class="sub">유사도 {{ ((report.threshold or 0.6) * 100)|int }}% 이상</div></div>
+  <div class="stat"><div class="label">평균 최대 유사도</div><div class="value">{{ (report.avg_max * 100)|round|int }}%</div><div class="sub">낮을수록 학생마다 다름</div></div>
+</div>
+<div class="card">
+  <h3>가장 비슷한 문항 쌍</h3>
+  {% for p in report.pairs %}
+  <div style="padding:12px 0;border-bottom:1px solid var(--line)">
+    <span class="chip {{ 'bad' if p.sim > 0.85 else 'warn' }}">{{ (p.sim * 100)|round|int }}%</span>
+    <div class="grid c2" style="margin-top:8px">
+      <div><small class="muted">{{ p.a.student_no }} {{ p.a.name }} · {{ p.a.seq }}번</small><p style="white-space:pre-wrap">{{ p.a.prompt|unmark }}</p><a class="btn sm" href="/gen/paper/{{ p.a.paper_id }}#q{{ p.a.seq }}">고치기</a></div>
+      <div><small class="muted">{{ p.b.student_no }} {{ p.b.name }} · {{ p.b.seq }}번</small><p style="white-space:pre-wrap">{{ p.b.prompt|unmark }}</p><a class="btn sm" href="/gen/paper/{{ p.b.paper_id }}#q{{ p.b.seq }}">고치기</a></div>
+    </div>
+  </div>
+  {% else %}
+  <div class="empty"><div class="icon">{{ icon("check-circle", 32) }}</div>기준 이상으로 겹치는 문항이 없습니다.</div>
+  {% endfor %}
+</div>
+{% endblock %}

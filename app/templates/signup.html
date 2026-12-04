@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}회원가입{% endblock %}
+{% block main_class %}auth{% endblock %}
+{% block content %}
+{% include "_auth_side.html" %}
+<div class="main">
+  <form method="post" action="/signup">
+    <h1>회원가입</h1>
+    <p class="sub">시험을 만들고 운영할 계정을 만듭니다.</p>
+    {% if error %}<div class="alert bad">{{ error }}</div>{% endif %}
+    <label class="field"><span>이름</span><input type="text" name="name" autocomplete="name" required></label>
+    <label class="field"><span>아이디</span><input type="text" name="username" autocomplete="username" required minlength="3"><span class="hint">3자 이상</span></label>
+    <label class="field"><span>비밀번호</span><input type="password" name="password" autocomplete="new-password" required minlength="6"><span class="hint">6자 이상</span></label>
+    <button class="btn primary block lg">가입하기</button>
+    <div class="alt">이미 계정이 있나요? <a href="/login">로그인</a></div>
+  </form>
+</div>
+{% endblock %}

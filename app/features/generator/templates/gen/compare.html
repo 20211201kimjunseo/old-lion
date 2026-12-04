@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "gen/_q.html" import question, styles %}
+{% block title %}시험지 비교{% endblock %}
+{% block head %}{{ styles() }}<style>.cmp .qv{padding:12px 0;border-bottom:1px solid var(--line)}</style>{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › <a href="/gen/{{ exam.id }}">AI 출제</a> › 비교</div>
+<div class="page-head"><div><h1>두 학생 시험지 비교</h1><p>같은 구성, 다른 문제. 옆 사람 답을 봐도, 단톡방에 찍어 올려도 쓸모가 없습니다.</p></div></div>
+{% if papers|length < 2 %}
+<div class="card empty">비교하려면 시험지가 2부 이상 있어야 합니다.</div>
+{% else %}
+<form class="row" style="margin-bottom:16px">
+  <select name="a" style="width:auto">{% for p in papers %}<option value="{{ p.id }}" {{ 'selected' if p.id == a }}>{{ p.student_no }} {{ p.name }}</option>{% endfor %}</select>
+  <span>vs</span>
+  <select name="b" style="width:auto">{% for p in papers %}<option value="{{ p.id }}" {{ 'selected' if p.id == b }}>{{ p.student_no }} {{ p.name }}</option>{% endfor %}</select>
+  <button class="btn">비교</button>
+</form>
+<div class="grid c2 cmp">
+  <div class="card"><h3>{{ left.student_name }} <small class="muted">#{{ left.trace_code }}</small></h3>{% for q in lq %}{{ question(q, False, exam.settings) }}{% endfor %}</div>
+  <div class="card"><h3>{{ right.student_name }} <small class="muted">#{{ right.trace_code }}</small></h3>{% for q in rq %}{{ question(q, False, exam.settings) }}{% endfor %}</div>
+</div>
+{% endif %}
+{% endblock %}
