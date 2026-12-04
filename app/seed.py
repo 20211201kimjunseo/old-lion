@@ -107,15 +107,18 @@ def seed() -> None:
     points_by_type = {"mcq": 5, "ox": 3, "short": 5, "essay": 14}
     count_by_type = {"mcq": 4, "ox": 2, "short": 2, "essay": 1}
     for idx, (no, name) in enumerate(STUDENTS):
+        # 좌석: 1줄에 앉힘 → (줄+번) 기준으로 옆자리끼리 다른 안
+        row_, col_ = common.seat_of(idx, 6)
+        version = common.seat_version(row_, col_, 3)
         sid = db.execute(
-            "INSERT INTO students (exam_id, student_no, name, created_at) VALUES (?, ?, ?, ?)",
-            (exam_id, no, name, ts),
+            "INSERT INTO students (exam_id, student_no, name, created_at, seat_row, seat_col) VALUES (?, ?, ?, ?, ?, ?)",
+            (exam_id, no, name, ts, row_, col_),
         )
         paper_id = db.execute(
-            "INSERT INTO papers (exam_id, student_id, status, trace_code, created_at) VALUES (?, ?, 'ready', ?, ?)",
-            (exam_id, sid, common.new_trace_code(), ts),
+            "INSERT INTO papers (exam_id, student_id, status, trace_code, created_at, version) VALUES (?, ?, 'ready', ?, ?, ?)",
+            (exam_id, sid, common.new_trace_code(), ts, version),
         )
-        rng = random.Random(no)
+        rng = random.Random(f"version-{version}")  # 같은 안이면 같은 문제·같은 함정 보기
         seq = 0
         traps_left = TRAPS_PER_PAPER
         for qtype in ("mcq", "ox", "short", "essay"):
@@ -133,7 +136,7 @@ def seed() -> None:
                         answer = str(int(answer) + 1)
                     trap, hint = pos + 1, TRAP_HINT.format(n=pos + 1)
                     traps_left -= 1
-                common_key = f"common-{exam_id}-essay-{k}" if qtype == "essay" else ""
+                common_key = f"common-{exam_id}-essay-{k}" if qtype == "essay" else f"ver:{version}:{seq}"
                 word = ""
                 if qtype == "essay":
                     word = TRAP_WORDS[idx % len(TRAP_WORDS)]
@@ -149,6 +152,7 @@ def seed() -> None:
     print(f"  로그인      : {config.ADMIN_USERNAME} / {config.ADMIN_PASSWORD}")
     print(f"  응시 코드   : {code}")
     print(f"  학생        : {', '.join(f'{n}({no})' for no, n in STUDENTS)}")
+    print("  출제 방식   : A·B·C안 (옆자리끼리 다른 안), 서술형은 공통 + 학생별 함정 단어")
 
 
 if __name__ == "__main__":
