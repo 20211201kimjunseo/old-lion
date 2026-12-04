@@ -312,6 +312,10 @@ svg.i { vertical-align: -3px; flex: none; }
 .site-footer h4 { font-size: 13px; color: var(--text); margin: 0 0 10px; }
 .site-footer a { color: var(--muted); display: block; margin-bottom: 6px; }
 .site-footer a.logo { display: inline-flex; color: var(--text); }
+.sample-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 14px 16px; border: 1px dashed var(--brand); border-radius: 12px; background: var(--brand-soft); color: var(--text); text-decoration: none; }
+.sample-entry b { display: block; font-size: 14.5px; }
+.sample-entry small { color: var(--muted); font-size: 13px; }
+.sample-entry span { color: var(--brand); font-weight: 700; }
 
 @media (max-width: 960px) {
   .lp-hero .lp-wrap, .trap { grid-template-columns: 1fr; }
