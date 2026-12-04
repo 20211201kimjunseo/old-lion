@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}학생 안내문{% endblock %}
+{% block main_class %}container narrow{% endblock %}
+{% block content %}
+<div class="row no-print" style="margin-bottom:16px">
+  <a class="btn" href="/admin/exams/{{ exam.id }}">← 돌아가기</a>
+  <button class="btn primary" onclick="print()">인쇄하기</button>
+  <small class="muted">칠판에 띄우거나 인쇄해서 나눠 주세요.</small>
+</div>
+<div class="card pad-lg" style="text-align:center">
+  <p class="muted" style="margin:0">{{ exam.course }}</p>
+  <h1 style="font-size:30px">{{ exam.title }}</h1>
+  <p style="font-size:18px">{{ exam.start_at|dt('%Y년 %m월 %d일 %H:%M') }} ~ {{ exam.end_at|dt('%H:%M') }} ({{ exam.duration_min }}분)</p>
+  <hr>
+  <p class="muted" style="margin-bottom:4px">접속 주소</p>
+  <p style="font-size:20px;font-weight:700">{{ join_url.split('?')[0] }}</p>
+  <p class="muted" style="margin:18px 0 4px">응시 코드</p>
+  <div style="font-size:64px;font-weight:900;letter-spacing:.15em;color:var(--brand-ink)">{{ exam.access_code }}</div>
+  <hr>
+  <div style="text-align:left;max-width:520px;margin:0 auto">
+    <h3>응시 안내</h3>
+    <ol style="line-height:1.9">
+      <li>응시 코드, 학번, 이름을 입력하면 본인 시험지가 열립니다. <b>시험지는 학생마다 다릅니다.</b></li>
+      <li>화면에 시험 시간·학번·추적 코드 워터마크가 표시됩니다. 화면을 촬영하면 누구의 화면인지 확인됩니다.</li>
+      <li>시험 중 다른 탭·프로그램으로 이동하거나 전체화면을 해제하면 기록되며, {{ exam.settings.max_violations or '여러' }}회 넘으면 자동 제출됩니다.</li>
+      <li>답안은 자동 저장됩니다. 끝나는 시간이 되면 자동으로 제출됩니다.</li>
+      <li>AI 안경·스마트워치 등 착용형 기기는 시험 전에 가방에 넣어 주세요.</li>
+    </ol>
+    <p class="muted">문항 구성: {% for b in blueprints %}{{ QTYPE_LABELS[b.qtype] }} {{ b.count }}문항{{ ' · ' if not loop.last }}{% endfor %} (총 {{ q }}문항 {{ total|score }}점)</p>
+  </div>
+</div>
+{% endblock %}

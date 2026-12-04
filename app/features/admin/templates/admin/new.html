@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}새 시험{% endblock %}
+{% block main_class %}container narrow{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/admin">시험 관리</a> › 새 시험</div>
+<h1>새 시험 만들기</h1>
+<p class="muted">기본 정보만 넣으면 바로 만들어집니다. 문항 구성·강의자료는 다음 화면에서 자세히 정합니다.</p>
+<form method="post" action="/admin/exams" class="card pad-lg">
+  <div class="grid c2">
+    <label class="field"><span>시험 이름</span><input type="text" name="title" required placeholder="중간고사" autofocus></label>
+    <label class="field"><span>과목</span><input type="text" name="course" placeholder="인공지능개론"></label>
+  </div>
+  <div class="grid c2">
+    <label class="field"><span>시작</span><input type="datetime-local" name="start_at" id="start_at" value="{{ start }}" required></label>
+    <label class="field"><span>종료</span><input type="datetime-local" name="end_at" id="end_at" value="{{ end }}" required>
+      <span class="hint" id="len-hint"></span></label>
+  </div>
+  <div class="row" style="margin:-4px 0 16px;gap:6px">
+    <small class="muted">시험 시간:</small>
+    {% for m in [30, 50, 60, 75, 90, 120] %}<button type="button" class="btn sm" data-min="{{ m }}">{{ m }}분</button>{% endfor %}
+  </div>
+  <div class="field">
+    <span>문항 구성 시작점</span>
+    <div class="grid c3">
+      {% for key, p in presets.items() %}
+      <label class="card flat check" style="padding:12px">
+        <input type="radio" name="preset" value="{{ key }}" {{ 'checked' if loop.first }}>
+        <div><b>{{ p.label }}</b>
+          <small>{% for r in p.rows %}{{ QTYPE_LABELS[r[0]] }} {{ r[1] }}{{ ', ' if not loop.last }}{% endfor %}</small></div>
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+  <button class="btn primary lg block">시험 만들기</button>
+</form>
+<script>
+  const s = document.getElementById("start_at"), e = document.getElementById("end_at"), hint = document.getElementById("len-hint");
+  function upd() { const m = (new Date(e.value) - new Date(s.value)) / 60000; hint.textContent = m > 0 ? `총 ${m}분` : "종료가 시작보다 늦어야 합니다"; }
+  function pad(n) { return String(n).padStart(2, "0"); }
+  document.querySelectorAll("[data-min]").forEach(b => b.onclick = () => {
+    const d = new Date(new Date(s.value).getTime() + b.dataset.min * 60000);
+    e.value = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; upd();
+  });
+  s.onchange = e.onchange = upd; upd();
+</script>
+{% endblock %}
