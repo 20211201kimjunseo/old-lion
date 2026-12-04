@@ -23,6 +23,8 @@
     <label class="field"><span>학번</span><input type="text" name="student_no" value="{{ form.student_no or '' }}" required inputmode="numeric" {{ 'autofocus' if code }}></label>
     <label class="field"><span>이름</span><input type="text" name="name" value="{{ form.name or '' }}" required></label>
     <button class="btn primary block lg">입장하기</button>
+    <a class="sample-entry" href="/exam?code={{ SAMPLE_CODE }}">
+      <div><b>처음이라면 예시 시험부터</b><small>응시 코드 {{ SAMPLE_CODE }} · 아무 학번·이름으로 언제든 체험할 수 있습니다</small></div><span>→</span></a>
     <div class="alt">학생은 계정 없이 응시 코드로 입장합니다.<br>시험을 만드는 분이라면 <a href="/login">로그인</a></div>
   </form>
 </div>
