@@ -1,17 +1,19 @@
 {% extends "base.html" %}
-{% block title %}교수 로그인{% endblock %}
-{% block main_class %}container narrow{% endblock %}
+{% block title %}로그인{% endblock %}
+{% block main_class %}auth{% endblock %}
 {% block content %}
-<div class="card pad-lg" style="max-width:420px;margin:40px auto">
-  <h1>교수 로그인</h1>
-  <p class="muted">시험을 만들고 관리하려면 로그인하세요.</p>
-  {% if error %}<div class="alert bad">{{ error }}</div>{% endif %}
+{% include "_auth_side.html" %}
+<div class="main">
   <form method="post" action="/login">
+    <h1>로그인</h1>
+    <p class="sub">{{ SITE_NAME }} 계정으로 로그인하세요.</p>
+    {% if error %}<div class="alert bad">{{ error }}</div>{% endif %}
     <input type="hidden" name="next" value="{{ next }}">
-    <label class="field"><span>아이디</span><input type="text" name="username" autofocus required></label>
-    <label class="field"><span>비밀번호</span><input type="password" name="password" required></label>
+    <label class="field"><span>아이디</span><input type="text" name="username" autocomplete="username" autofocus required></label>
+    <label class="field"><span>비밀번호</span><input type="password" name="password" autocomplete="current-password" required></label>
     <button class="btn primary block lg">로그인</button>
+    <div class="alt">아직 계정이 없나요? <a href="/signup">회원가입</a></div>
+    <a class="exam-link" href="/exam"><span>시험 보러 오셨나요?<small>학생은 로그인 없이 응시 코드로 입장합니다</small></span><span>→</span></a>
   </form>
-  <p class="muted center" style="margin-top:16px;font-size:14px">계정이 없나요? <a href="/signup">교수 계정 만들기</a></p>
 </div>
 {% endblock %}

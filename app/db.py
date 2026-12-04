@@ -178,6 +178,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "ai_trap_enabled": True,
     "ai_trap_count": 2,                 # 시험지당 함정 문항 수 (객관식 중에서)
     "ai_trap_warn_students": True,      # 대기실 규칙에 'AI 용 문구를 따르면 부정행위' 안내
+    "ai_trap_words": True,              # 서술형에 '이 단어를 넣어 답하라'는 흐린 문구 (학생마다 다른 단어) → 답안에서 발견되면 의심
     # 채점 부담 줄이기
     "essay_common": True,               # 서술형은 모든 학생에게 같은 문제 (객관식·단답만 학생별)
     "review_confidence": 0.8,           # AI 채점 신뢰도가 이보다 낮으면 교수 검토 큐로
@@ -232,6 +233,8 @@ MIGRATIONS = [
     ("questions", "common_key", "TEXT NOT NULL DEFAULT ''"),
     ("answers", "ai_confidence", "REAL"),
     ("answers", "reviewed", "INTEGER NOT NULL DEFAULT 0"),
+    ("questions", "trap_word", "TEXT NOT NULL DEFAULT ''"),   # 서술형·단답 함정 단어 (학생마다 다름)
+    ("questions", "source", "TEXT NOT NULL DEFAULT ''"),      # 출제 근거 (예: 3주차 자료 4쪽)
 ]
 
 
