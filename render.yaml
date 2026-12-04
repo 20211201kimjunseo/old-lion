@@ -16,6 +16,8 @@ services:
         value: 3.12.10
       - key: PYTHONIOENCODING
         value: utf-8
+      - key: TZ                    # 서버 시계를 한국 시간으로 (없으면 UTC 라 시험 시각이 9시간 어긋남)
+        value: Asia/Seoul
       - key: SECRET_KEY            # 세션 서명 키: Render 가 무작위로 만든다
         generateValue: true
       - key: DB_PATH

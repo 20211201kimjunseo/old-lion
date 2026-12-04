@@ -93,15 +93,15 @@ window.Temporal = (() => {
     requestAnimationFrame(loop);
   }
 
-  // 주사율 재기: 50Hz 미만이면 한 프레임이 눈에 보여 깜박인다 → 그냥 글자로
+  // 주사율 재기. 예전엔 50Hz 미만이면 그냥 글자로 바꿨지만, 절전 모드·노트북에서 자꾸 풀려 버려
+  // 이제는 항상 점 무늬(시간 분할)를 유지한다. 글자로 바꾸고 싶으면 localStorage temporal_plain=1
   function measure() {
     let n = 0, t0 = 0;
     const f = (t) => {
       if (!t0) t0 = t;
       if (++n < 40) return requestAnimationFrame(f);
       hz = 1000 * (n - 1) / (t - t0);
-      // localStorage temporal_force=1 이면 낮은 주사율에서도 유지 (자동 시험용)
-      if (hz < 50 && !localStorage.getItem("temporal_force")) toPlain();
+      if (hz < 50 && localStorage.getItem("temporal_plain")) toPlain();
     };
     requestAnimationFrame(f);
   }
