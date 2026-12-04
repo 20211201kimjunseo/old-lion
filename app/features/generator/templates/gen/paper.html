@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "gen/_q.html" import question, styles %}
+{% block title %}{{ paper.student_name }} 시험지{% endblock %}
+{% block head %}{{ styles() }}
+<style>
+  .qcard { scroll-margin-top: 80px; }
+  .qcard .tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .qcard form.edit { display: none; margin-top: 14px; }
+  .qcard.editing form.edit { display: block; }
+  .qcard.editing .qv { display: none; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/admin">시험 관리</a> › <a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › <a href="/gen/{{ exam.id }}">AI 출제</a> › 시험지</div>
+<div class="page-head">
+  <div>
+    <h1 class="mb0">{{ paper.student_name }} <small class="muted mono">{{ paper.student_no }}</small></h1>
+    <p>추적 코드 <code>#{{ paper.trace_code }}</code> · {{ questions|length }}문항 · {{ questions|sum(attribute='points')|score }}점
+      {% if locked %}<span class="chip info">응시 시작됨 · 수정 불가</span>{% endif %}</p>
+  </div>
+  <div class="row" style="gap:6px">
+    {% if prev_id %}<a class="btn" href="/gen/paper/{{ prev_id }}">← 이전 학생</a>{% endif %}
+    <select onchange="location.href='/gen/paper/'+this.value" style="width:auto">
+      {% for s in siblings %}<option value="{{ s.id }}" {{ 'selected' if s.id == paper.id }}>{{ s.student_no }} {{ s.name }}</option>{% endfor %}
+    </select>
+    {% if next_id %}<a class="btn" href="/gen/paper/{{ next_id }}">다음 학생 →</a>{% endif %}
+  </div>
+</div>
+<div class="row" style="margin-bottom:16px;gap:6px">
+  <a class="btn sm" href="/gen/{{ exam.id }}/print?paper={{ paper.id }}" target="_blank">인쇄</a>
+  <a class="btn sm" href="/gen/{{ exam.id }}/print?paper={{ paper.id }}&answers=1" target="_blank">정답지 인쇄</a>
+  {% if not locked %}
+  <form method="post" action="/gen/paper/{{ paper.id }}/regen" data-confirm="이 학생 시험지를 통째로 새로 만들까요?"><button class="btn sm">시험지 통째로 다시 만들기</button></form>
+  {% endif %}
+</div>
+{% if paper.gen_error %}<div class="alert bad">생성 오류: {{ paper.gen_error }}</div>{% endif %}
+
+<div class="stack">
+{% for q in questions %}
+  <div class="card qcard" id="q{{ q.seq }}" data-qid="{{ q.id }}">
+    {{ question(q) }}
+    {% if not locked %}
+    <div class="tools">
+      <button class="btn sm" data-act="edit">✏️ 직접 고치기</button>
+      <button class="btn sm" data-act="regen">🔄 AI 로 이 문항만 다시</button>
+      <input type="text" class="reason" placeholder="(선택) 요청: 더 어렵게, 계산 문제로 …" style="width:280px;padding:5px 9px;font-size:13px">
+    </div>
+    <form class="edit" method="post" action="/gen/question/{{ q.id }}/edit">
+      <label class="field"><span>문제</span><textarea name="prompt" required>{{ q.prompt }}</textarea></label>
+      {% if q.qtype == 'mcq' %}<label class="field"><span>보기 (한 줄에 하나)</span><textarea name="choices">{{ q.choices|join('\n') }}</textarea></label>{% endif %}
+      <div class="grid c2">
+        <label class="field"><span>정답 {% if q.qtype == 'mcq' %}(보기 번호){% elif q.qtype == 'ox' %}(O/X){% elif q.qtype == 'short' %}(동의어는 | 로){% else %}(모범답안){% endif %}</span><input type="text" name="answer" value="{{ q.answer }}"></label>
+        <label class="field"><span>배점</span><input type="number" step="0.5" name="points" value="{{ q.points }}"></label>
+      </div>
+      {% if q.qtype == 'essay' %}<label class="field"><span>채점 기준</span><textarea name="rubric">{{ q.rubric }}</textarea></label>{% endif %}
+      <label class="field"><span>해설</span><textarea name="explanation" style="min-height:60px">{{ q.explanation }}</textarea></label>
+      <div class="row"><button class="btn primary">저장</button><button type="button" class="btn" data-act="cancel">취소</button></div>
+    </form>
+    {% endif %}
+  </div>
+{% else %}
+  <div class="card empty">아직 문항이 없습니다.</div>
+{% endfor %}
+</div>
+<script>
+document.querySelectorAll(".qcard").forEach(card => {
+  card.addEventListener("click", async (e) => {
+    const act = e.target.dataset && e.target.dataset.act;
+    if (act === "edit") card.classList.add("editing");
+    if (act === "cancel") card.classList.remove("editing");
+    if (act === "regen") {
+      const btn = e.target; btn.disabled = true; btn.textContent = "만드는 중…";
+      try {
+        await api(`/gen/question/${card.dataset.qid}/regen`, { reason: card.querySelector(".reason").value });
+        location.hash = card.id; location.reload();
+      } catch (err) { toast(err.message, "bad"); btn.disabled = false; btn.textContent = "🔄 AI 로 이 문항만 다시"; }
+    }
+  });
+});
+</script>
+{% endblock %}
