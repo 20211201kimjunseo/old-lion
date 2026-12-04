@@ -29,7 +29,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="old-lion · AI 시대 시험 지킴이", lifespan=lifespan)
+app = FastAPI(title=f"{config.SITE_NAME} · {config.SITE_TAGLINE}", lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY, max_age=60 * 60 * 12, same_site="lax")
 
 
@@ -50,7 +50,7 @@ def load_features() -> None:
         if static_dir.is_dir():
             app.mount(f"/static/{info.name}", StaticFiles(directory=static_dir), name=f"static-{info.name}")
         LOADED_FEATURES.append(info.name)
-    print(f"[old-lion] 불러온 기능: {', '.join(LOADED_FEATURES) or '(없음)'}")
+    print(f"[{config.SITE_NAME}] 불러온 기능: {', '.join(LOADED_FEATURES) or '(없음)'}")
 
 
 load_features()
@@ -72,7 +72,9 @@ async def _student_required(request: Request, _: StudentRequired):
 # ---------------------------------------------------------------- 공통 화면
 @app.get("/")
 async def home(request: Request):
-    return render(request, "home.html", features=LOADED_FEATURES, llm_mode=llm.mode_label())
+    if request.session.get("professor_id"):
+        return RedirectResponse("/admin", status_code=303)
+    return render(request, "home.html")
 
 
 @app.get("/login")

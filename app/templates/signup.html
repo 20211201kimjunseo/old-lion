@@ -1,15 +1,18 @@
 {% extends "base.html" %}
-{% block title %}교수 계정 만들기{% endblock %}
+{% block title %}회원가입{% endblock %}
+{% block main_class %}auth{% endblock %}
 {% block content %}
-<div class="card pad-lg" style="max-width:420px;margin:40px auto">
-  <h1>교수 계정 만들기</h1>
-  {% if error %}<div class="alert bad">{{ error }}</div>{% endif %}
+{% include "_auth_side.html" %}
+<div class="main">
   <form method="post" action="/signup">
-    <label class="field"><span>이름</span><input type="text" name="name" required placeholder="김교수"></label>
-    <label class="field"><span>아이디</span><input type="text" name="username" required minlength="3"></label>
-    <label class="field"><span>비밀번호</span><input type="password" name="password" required minlength="6"></label>
-    <button class="btn primary block lg">만들기</button>
+    <h1>회원가입</h1>
+    <p class="sub">시험을 만들고 운영할 계정을 만듭니다.</p>
+    {% if error %}<div class="alert bad">{{ error }}</div>{% endif %}
+    <label class="field"><span>이름</span><input type="text" name="name" autocomplete="name" required></label>
+    <label class="field"><span>아이디</span><input type="text" name="username" autocomplete="username" required minlength="3"><span class="hint">3자 이상</span></label>
+    <label class="field"><span>비밀번호</span><input type="password" name="password" autocomplete="new-password" required minlength="6"><span class="hint">6자 이상</span></label>
+    <button class="btn primary block lg">가입하기</button>
+    <div class="alt">이미 계정이 있나요? <a href="/login">로그인</a></div>
   </form>
-  <p class="muted center" style="margin-top:16px;font-size:14px"><a href="/login">로그인으로 돌아가기</a></p>
 </div>
 {% endblock %}
