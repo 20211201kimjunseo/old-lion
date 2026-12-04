@@ -231,7 +231,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .mock .bar { height: 38px; background: #f3f5fa; border-bottom: 1px solid #e6e9f2; display: flex; align-items: center; gap: 7px; padding: 0 14px; }
 .mock .bar i { width: 10px; height: 10px; border-radius: 50%; background: #d7dbe6; }
 .mock .bar .url { margin-left: 12px; flex: 1; height: 22px; border-radius: 6px; background: #fff; border: 1px solid #e6e9f2; font-size: 11.5px; color: #98a2b3; display: flex; align-items: center; padding: 0 10px; }
-.mock .screen { position: relative; padding: 22px 24px 26px; min-height: 330px; }
+.mock .screen { position: relative; padding: 22px 24px 48px; overflow: hidden; }
 .mock .wm { position: absolute; inset: -40px; transform: rotate(-18deg); font-size: 12px; color: rgba(47,91,234,.13); font-weight: 700; line-height: 34px; white-space: nowrap; pointer-events: none; user-select: none; }
 .mock .head { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--muted); margin-bottom: 14px; position: relative; }
 .mock .timer { font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; background: var(--surface-2); border-radius: 6px; padding: 3px 8px; }
@@ -247,7 +247,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .float-card b { display: block; font-size: 13.5px; }
 .float-card small { color: var(--muted); }
 .float-card.a { right: -26px; top: 64px; }
-.float-card.b { left: -34px; bottom: 34px; }
+.float-card.b { left: -34px; bottom: -22px; }
 
 /* 섹션 공통 */
 .lp-sec { padding: 88px 0; }
