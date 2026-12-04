@@ -29,7 +29,16 @@
   <div class="row between" style="margin-bottom:6px"><b id="job-msg">{{ job.message if job }}</b><span id="job-count" class="muted"></span></div>
   <div class="progress"><i id="job-bar" style="width:0"></i></div>
 </div>
-{% if r.ai_graded %}<div class="alert info">서술형 {{ r.ai_graded }}개 답안이 AI 채점 상태입니다. 학생 이름을 눌러 근거를 확인하고, 필요하면 점수를 고쳐 확정해 주세요.</div>{% endif %}
+{% if r.review.low or r.review.sure %}
+<div class="card review-banner" style="margin-bottom:16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+  <div style="flex:1;min-width:260px"><b style="font-size:16px">✅ 교수님이 볼 답안은 {{ r.review.low }}개뿐입니다</b>
+    <div class="muted" style="margin-top:4px">AI 가 자신 있게 채점한 {{ r.review.sure }}개는 한 번에 확정하고, 애매한 것만 문항별로 모아 봅니다. 확정 {{ r.review.done }}개.</div></div>
+  <a class="btn primary" href="/monitor/{{ exam.id }}/review">검토 큐 열기 ({{ r.review.low }})</a>
+</div>{% endif %}
+{% if r.trapped %}
+<div class="alert bad"><b>🪤 AI 함정 보기를 고른 학생 {{ r.trapped|length }}명</b> — 정답일 수 없는 보기라 AI 답을 그대로 옮겼을 가능성이 큽니다:
+  {% for p in r.trapped %}<a href="/monitor/{{ exam.id }}/paper/{{ p.id }}">{{ p.name }}({{ p.ai_trap }}문항)</a>{{ ', ' if not loop.last }}{% endfor %}</div>
+{% endif %}
 
 <div class="grid c4" style="margin-bottom:18px;grid-template-columns:repeat(5,1fr)">
   {% set st = r.stats %}
@@ -75,7 +84,7 @@
   </div>
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>학번</th><th>이름</th><th>상태</th><th class="num">점수</th><th class="num">백분율</th><th class="num">위반</th><th>제출</th><th>추적 코드</th><th></th></tr></thead>
+      <thead><tr><th>학번</th><th>이름</th><th>상태</th><th class="num">점수</th><th class="num">백분율</th><th class="num">위반</th><th class="num">AI 함정</th><th>제출</th><th>추적 코드</th><th></th></tr></thead>
       <tbody>
       {% for p in r.ranked %}
         <tr>
@@ -84,6 +93,7 @@
           <td class="num"><b>{{ p.score|score }}</b> / {{ p.max_score|score }}</td>
           <td class="num">{{ ((p.score / p.max_score * 100)|round(1)) if p.score is not none and p.max_score else '-' }}</td>
           <td class="num" style="{{ 'color:var(--bad);font-weight:800' if p.violation_count }}">{{ p.violation_count }}</td>
+          <td class="num">{% if p.ai_trap %}<span class="chip bad">🪤 {{ p.ai_trap }}</span>{% else %}<span class="muted">0</span>{% endif %}</td>
           <td>{{ p.submitted_at|dt('%H:%M:%S') }}</td><td class="mono">{{ p.trace_code }}</td>
           <td class="num">{% if p.status in ('submitted','graded') %}<a class="btn sm" href="/monitor/{{ exam.id }}/paper/{{ p.id }}">답안 보기</a>{% endif %}</td>
         </tr>

@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}채점 검토 · {{ exam.title }}{% endblock %}
+{% block head %}
+<style>
+  .rv-top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0 12px; }
+  .rv-progress { height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+  .rv-progress i { display: block; height: 100%; background: var(--ok); transition: width .3s; }
+  .qgroup { margin-bottom: 22px; }
+  .qgroup .key { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+  .qgroup .key > div { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; white-space: pre-wrap; line-height: 1.6; }
+  .qgroup .key b { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .ans { display: grid; grid-template-columns: 1fr 230px; gap: 16px; border: 2px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 10px; background: var(--surface); transition: border-color .15s, opacity .3s; }
+  .ans.focus { border-color: var(--brand); box-shadow: 0 0 0 4px rgba(255,119,16,.12); }
+  .ans.done { opacity: .45; }
+  .ans .resp { white-space: pre-wrap; line-height: 1.7; font-size: 15px; }
+  .ans .who { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .ans .ai { font-size: 13px; color: var(--muted); margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .ans .side { display: flex; flex-direction: column; gap: 8px; }
+  .ans .side input { font-size: 20px; font-weight: 800; text-align: center; padding: 8px; }
+  .conf { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .conf i { display: block; height: 100%; }
+  .keys { font-size: 12.5px; color: var(--muted); }
+  .keys kbd { background: var(--surface-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; font-size: 11.5px; font-family: inherit; }
+  @media (max-width: 800px) { .ans, .qgroup .key { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/admin">시험 관리</a> › <a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › <a href="/monitor/{{ exam.id }}/results">채점 결과</a> › 검토 큐</div>
+<div class="page-head">
+  <div><h1 class="mb0">✅ 채점 검토 큐</h1>
+    <p>AI 신뢰도 {{ (threshold * 100)|round|int }}% 미만인 답안만 모았습니다. 같은 문항끼리 묶여 있어 기준을 한 번 읽고 연달아 확정하면 됩니다.</p></div>
+  <div class="row" style="gap:8px">
+    {% if counts.sure %}<form method="post" action="/monitor/{{ exam.id }}/review/bulk" onsubmit="return confirm('AI 신뢰도가 높은 채점 {{ counts.sure }}건을 그대로 확정합니다. 계속할까요?')">
+      <button class="btn dark">신뢰도 높은 {{ counts.sure }}건 일괄 확정</button></form>{% endif %}
+    <a class="btn" href="?show={{ 'all' if show == 'low' else 'low' }}">{{ 'AI 채점 전체 보기' if show == 'low' else '애매한 것만 보기' }}</a>
+  </div>
+</div>
+
+<div class="rv-top">
+  <div class="row between"><b><span id="left">{{ total }}</span>개 남음</b>
+    <span class="keys"><kbd>J</kbd>/<kbd>K</kbd> 이동 · <kbd>Enter</kbd> AI 점수 그대로 확정 · 숫자 입력 후 <kbd>Enter</kbd> 점수 고쳐 확정 · <kbd>0</kbd>~<kbd>9</kbd> 점수 칸으로</span></div>
+  <div class="rv-progress"><i id="bar" style="width:0"></i></div>
+</div>
+
+{% for g in groups %}
+<div class="card qgroup">
+  <div class="row between">
+    <h3 class="mb0">{% if g.common %}<span class="chip info">전원 공통</span>{% else %}<span class="chip">{{ g.seq }}번 · 개별</span>{% endif %}
+      <span class="chip">{{ QTYPE_LABELS[g.qtype] }}</span> <span class="chip">{{ g.points|score }}점</span> {{ g.rows|length }}명</h3>
+  </div>
+  <div style="margin-top:10px;font-size:15.5px;line-height:1.7;white-space:pre-wrap">{{ g.prompt }}</div>
+  <div class="key"><div><b>모범답안</b>{{ g.answer }}</div><div><b>채점 기준</b>{{ g.rubric or '모범답안과의 일치 정도' }}</div></div>
+  {% for it in g.rows %}{% set c = it.ai_confidence or 0 %}
+  <div class="ans" data-id="{{ it.answer_id }}" data-score="{{ it.score|score }}" data-max="{{ it.points|score }}">
+    <div>
+      <div class="who"><a href="/monitor/{{ exam.id }}/paper/{{ it.paper_id }}" target="_blank">{{ it.student_no }} {{ it.name }}</a>{% if not g.common %} · {{ it.seq }}번{% endif %}</div>
+      <div class="resp">{{ it.response or '(무응답)' }}</div>
+      <div class="ai">🤖 {{ it.feedback }}</div>
+    </div>
+    <div class="side">
+      <div class="row between"><small class="muted">AI 점수</small><b>{{ it.score|score }} / {{ it.points|score }}</b></div>
+      <div class="conf"><i style="width:{{ (c * 100)|round }}%;background:{{ 'var(--bad)' if c < 0.5 else 'var(--warn)' if c < threshold else 'var(--ok)' }}"></i></div>
+      <small class="muted">AI 신뢰도 {{ (c * 100)|round|int }}%</small>
+      <input type="number" step="0.5" min="0" max="{{ it.points }}" value="{{ it.score|score }}" class="sc">
+      <button class="btn primary ok-btn">확정</button>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty" style="padding:48px;text-align:center">
+  <div style="font-size:42px">🎉</div><h3>검토할 답안이 없습니다</h3>
+  <p class="muted">확정 {{ counts.done }}개{% if counts.sure %} · 신뢰도 높은 AI 채점 {{ counts.sure }}개는 위 버튼으로 한 번에 확정하세요{% endif %}.</p>
+  <a class="btn" href="/monitor/{{ exam.id }}/results">채점 결과로</a>
+</div>
+{% endfor %}
+
+<script>
+const TOTAL = {{ total }};
+const cards = [...document.querySelectorAll(".ans")];
+let cur = 0, doneN = 0;
+function focusCard(i, scroll = true) {
+  if (!cards.length) return;
+  cur = Math.max(0, Math.min(cards.length - 1, i));
+  cards.forEach((c, k) => c.classList.toggle("focus", k === cur));
+  if (scroll) cards[cur].scrollIntoView({ block: "center", behavior: "smooth" });
+}
+function nextOpen(from) {
+  for (let k = from; k < cards.length; k++) if (!cards[k].classList.contains("done")) return k;
+  for (let k = 0; k < cards.length; k++) if (!cards[k].classList.contains("done")) return k;
+  return -1;
+}
+async function approve(card) {
+  if (card.classList.contains("done")) return;
+  const input = card.querySelector(".sc");
+  const score = parseFloat(input.value);
+  if (isNaN(score) || score < 0 || score > parseFloat(card.dataset.max)) { toast("점수가 범위를 벗어났습니다", "bad"); input.focus(); return; }
+  try {
+    const r = await api(`/monitor/api/answer/${card.dataset.id}/review`, { score });
+    card.classList.add("done");
+    card.querySelector(".ok-btn").textContent = r.changed ? `✓ ${r.score}점으로 수정` : "✓ 확정";
+    card.querySelector(".ok-btn").disabled = true;
+    doneN++;
+    document.getElementById("left").textContent = TOTAL - doneN;
+    document.getElementById("bar").style.width = `${doneN / TOTAL * 100}%`;
+    input.blur();
+    const n = nextOpen(cards.indexOf(card) + 1);
+    if (n >= 0) focusCard(n); else toast("이 화면의 답안을 모두 확정했습니다 🎉", "ok");
+  } catch (e) { toast(e.message, "bad"); }
+}
+cards.forEach((c, i) => {
+  c.querySelector(".ok-btn").onclick = () => approve(c);
+  c.addEventListener("click", () => focusCard(i, false));
+  c.querySelector(".sc").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); approve(c); } });
+});
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); focusCard(cur + 1); }
+  else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); focusCard(cur - 1); }
+  else if (e.key === "Enter" && cards[cur]) { e.preventDefault(); approve(cards[cur]); }
+  else if (/^[0-9]$/.test(e.key) && cards[cur]) { const inp = cards[cur].querySelector(".sc"); inp.value = ""; inp.focus(); }
+});
+focusCard(0, false);
+</script>
+{% endblock %}
