@@ -24,7 +24,7 @@ def is_live() -> bool:
 
 
 def mode_label() -> str:
-    return f"Claude API · {config.LLM_MODEL}" if is_live() else "데모 모드 (API 키 없음)"
+    return f"Claude API · {config.LLM_MODEL}" if is_live() else "AI 미연결 · 샘플 모드"
 
 
 def client() -> anthropic.AsyncAnthropic:
