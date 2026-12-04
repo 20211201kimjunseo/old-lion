@@ -20,7 +20,7 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, FileSystemLoader
 
-from . import db
+from . import config, db
 
 APP_DIR = Path(__file__).resolve().parent
 
@@ -52,6 +52,8 @@ def fmt_score(value: Any) -> str:
 templates.env.filters["dt"] = fmt_dt
 templates.env.filters["score"] = fmt_score
 templates.env.globals["QTYPE_LABELS"] = db.QTYPE_LABELS
+templates.env.globals["SITE_NAME"] = config.SITE_NAME
+templates.env.globals["SITE_TAGLINE"] = config.SITE_TAGLINE
 templates.env.globals["DIFFICULTY_LABELS"] = db.DIFFICULTY_LABELS
 
 
