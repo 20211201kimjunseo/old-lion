@@ -256,6 +256,12 @@ def init_db() -> None:
             cols = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+        # 서버가 작업 도중 꺼졌다 켜지면 '진행 중' 으로 남은 작업이 영영 끝나지 않는다.
+        # 그대로 두면 "이미 생성 중입니다" 로 다시 만들 수도 없으므로 오류로 정리한다.
+        ts = now_str()
+        c.execute("UPDATE jobs SET status = 'error', message = '서버가 다시 시작되어 중단됨 · 다시 실행해 주세요', updated_at = ? "
+                  "WHERE status = 'running'", (ts,))
+        c.execute("UPDATE papers SET status = 'error', gen_error = '서버가 다시 시작되어 중단됨' WHERE status = 'generating'")
 
 
 def rows(sql: str, args: Iterable[Any] = ()) -> list[dict]:
