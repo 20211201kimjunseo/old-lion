@@ -20,7 +20,7 @@
     </div>
   </div>
   {% else %}
-  <div class="empty"><div class="icon">✅</div>기준 이상으로 겹치는 문항이 없습니다.</div>
+  <div class="empty"><div class="icon">{{ icon("check-circle", 32) }}</div>기준 이상으로 겹치는 문항이 없습니다.</div>
   {% endfor %}
 </div>
 {% endblock %}
