@@ -343,3 +343,107 @@ svg.i { vertical-align: -3px; flex: none; }
 .auth .exam-link:hover { border-color: var(--brand); text-decoration: none; background: var(--brand-soft); }
 .auth .exam-link small { display: block; font-weight: 500; color: var(--muted); }
 @media (max-width: 900px) { .auth { grid-template-columns: 1fr; } .auth .side { display: none; } }
+
+/* ================================================================ CBT 테마 (양찬승)
+ * 국가자격 CBT 화면처럼: 남색 머리 띠, 각진 모서리, 회청색 바탕, 표 머리 칸.
+ * 위의 기본 스타일은 그대로 두고 여기서만 덮어쓴다. 이 블록을 지우면 원래 디자인으로 돌아간다.
+ * 학생 입장·대기·응시 화면은 features/exam/static/cbt.css 와 take.html 에 같은 색으로 따로 있다. */
+:root {
+  --bg: #e4e8ef;
+  --surface: #ffffff;
+  --surface-2: #eef1f6;
+  --line: #c9d1de;
+  --text: #1b2a44;
+  --muted: #5b6b86;
+  --brand: #2c4a7a;
+  --brand-ink: #1f3f73;
+  --brand-soft: #e9eef7;
+  --navy: #1d355c;
+  --info: #2c5aa0;
+  --info-soft: #e8eef8;
+  --radius: 2px;
+  --radius-sm: 2px;
+  --shadow: none;
+  --cbt-head-2: #3d5f94;
+}
+
+/* 상단바: 남색 띠 */
+.topbar { background: var(--brand); border-bottom: 1px solid var(--navy); color: #fff; backdrop-filter: none; }
+.topbar .logo { color: #fff; }
+.topnav a { color: #c6d3ea; border-radius: 0; }
+.topnav a:hover { background: var(--cbt-head-2); color: #fff; }
+.topnav a.active { background: #fff; color: var(--brand); }
+.topbar .who { color: #c6d3ea; }
+.topbar .who > a:not(.btn) { color: #fff; }
+.topbar .who .avatar { background: #fff; color: var(--brand); border-radius: 0; }
+.topbar .btn.primary { background: #fff; color: var(--brand); border-color: #fff; }
+.topbar .btn.primary:hover { background: var(--brand-soft); }
+
+/* 제목 줄 */
+.page-head { padding-bottom: 14px; border-bottom: 2px solid var(--brand); }
+.breadcrumb a { color: var(--brand); }
+
+/* 카드: 첫 머리 줄은 패널 머리 칸처럼 */
+.card { box-shadow: none; }
+.card > .card-head:first-child { margin: -20px -20px 16px; padding: 9px 20px; background: var(--brand-soft); border-bottom: 1px solid var(--line); }
+.card.pad-lg > .card-head:first-child { margin: -28px -28px 18px; padding: 10px 28px; }
+.card.link:hover { transform: none; box-shadow: none; border-color: var(--brand); background: #f7f9fc; }
+.stat { border-top: 3px solid var(--brand); }
+
+/* 버튼·입력 */
+.btn { border-color: #9aa8bf; }
+.btn:active { transform: none; }
+input[type=text], input[type=password], input[type=number], input[type=datetime-local], input[type=search], input[type=file], select, textarea { border-color: #9aa8bf; }
+input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px rgba(44,74,122,.15); }
+
+/* 표: 머리 칸 강조 */
+.table th { background: var(--brand-soft); color: #3a4c6b; border-bottom: 1px solid var(--line); }
+.table td + td, .table th + th { border-left: 1px solid #e1e6ee; }
+.table tr:hover td { background: #f4f7fc; }
+
+/* 탭: 각진 칸 */
+.tabs { gap: 0; border-bottom: 2px solid var(--brand); }
+.tabs a, .tabs button { border: 1px solid var(--line); border-bottom: 0; margin-right: -1px; background: var(--surface-2); color: var(--muted); }
+.tabs a.active, .tabs button.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* 칩·알림·진행 막대·모달·토스트 */
+.chip { border-radius: 2px; border: 1px solid transparent; }
+.chip.brand { border-color: #c3d0e6; }
+.alert { border-left-width: 3px; }
+.progress, .progress > i { border-radius: 0; }
+.modal { padding: 0 0 22px; overflow: hidden; border: 1px solid var(--brand); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.modal > * { margin-left: 24px; margin-right: 24px; }
+.modal > h3:first-child, .modal > :first-child:is(h3) { margin: 0 0 16px; padding: 10px 24px; background: var(--brand); color: #fff; font-size: 15px; }
+.modal > :first-child:not(h3) { margin-top: 22px; }
+.toast { border-radius: 2px; }
+
+/* 서비스 소개(홈) */
+.lp-hero { background: #f4f6fa; }
+.lp-eyebrow { border-radius: 2px; }
+.lp-hero h1 em { color: var(--brand); }
+.lp-cta .btn { border-radius: 2px; }
+.mock .win, .float-card, .steps .s, .feat .f, .faq details, .pain .card, .trap .panel, .trap .panel .ans { border-radius: 2px; }
+.mock .bar { background: var(--brand); border-bottom-color: var(--navy); }
+.mock .bar i { background: #5b77a5; }
+.mock .opt { border-radius: 0; }
+.mock .wm { color: rgba(44,74,122,.12); }
+.feat .f .ic, .float-card .ic { border-radius: 2px; }
+.steps .s, .feat .f { border-top: 3px solid var(--brand); }
+.lp-sec.dark, .lp-cta-band, .hero { background: var(--navy); }
+.lp-cta-band { border-radius: 2px; }
+.lp-cta-band .btn { border-radius: 2px; }
+.trap li::before { border-radius: 2px; background: var(--cbt-head-2); }
+.trap .panel { background: #24406b; border-color: #3d5f94; }
+.trap .panel .ans { background: var(--navy); }
+.lp-title .k, .lp-sec.dark .lp-title .k { color: var(--brand); }
+.lp-sec.dark .lp-title .k { color: #a9bde0; }
+
+/* 로그인·회원가입 */
+.auth .side { background: var(--navy); }
+.auth .side li::before { border-radius: 2px; background: rgba(255,255,255,.15); color: #fff; }
+.auth .exam-link, .sample-entry { border-radius: 2px; }
+/* 화면별 스타일에 남은 둥근 모서리도 각지게 (body 를 붙여 화면별 <style> 보다 우선) */
+body .seat, body .seat-cell, body .seat-front, body .seat-cell .v, body .qv-choices li, body .trap-hint, body .qv-answer,
+body .resp, body .ans, body .qgroup .key > div, body .chk label, body .tlsvg, body .replay, body .keys kbd { border-radius: 2px; }
+body .seat .bar, body .meter .track, body .meter .track i, body .rv-progress, body .conf, body .hist .b i { border-radius: 0; }
+body .seat:hover { transform: none; border-color: var(--brand); }
