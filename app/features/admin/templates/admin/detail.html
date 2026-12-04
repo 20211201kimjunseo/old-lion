@@ -67,7 +67,7 @@
         <div class="grid c2">
           {% for a in actions %}
           <a class="card flat link action-card" href="{{ a.href }}" style="{{ 'border-color:var(--brand);background:var(--brand-soft)' if a.primary }}">
-            <b>{{ a.label }} →</b><small class="muted">{{ a.description }}</small>
+            <b>{% if a.icon %}{{ icon(a.icon, 17) }} {% endif %}{{ a.label }}</b><small class="muted">{{ a.description }}</small>
           </a>
           {% endfor %}
         </div>
@@ -182,7 +182,7 @@
   <div class="grid c2">
     <div class="stack">
       <form method="post" action="/admin/exams/{{ exam.id }}/instruction" class="card">
-        <div class="card-head"><h3>🤖 출제 지시</h3><small class="muted">AI 에게 말하듯 자유롭게</small></div>
+        <div class="card-head"><h3>출제 지시</h3><small class="muted">AI 에게 말하듯 자유롭게</small></div>
         <textarea name="ai_instruction" class="tall" style="min-height:180px" placeholder="예)
 이번 중간고사는 3~5주차 범위로 내줘.
 단순 정의 암기보다는 개념을 상황에 적용하는 문제 위주로.
@@ -208,14 +208,14 @@
       {% for m in materials %}
       <div style="padding:12px 0;border-bottom:1px solid var(--line)">
         <div class="row between">
-          <a href="/admin/exams/{{ exam.id }}/materials/{{ m.id }}"><b>{{ '📄' if m.source == 'file' else '📝' }} {{ m.title }}</b></a>
+          <a href="/admin/exams/{{ exam.id }}/materials/{{ m.id }}"><b>{{ icon('file', 15) }} {{ m.title }}</b></a>
           <form method="post" action="/admin/exams/{{ exam.id }}/materials/{{ m.id }}/delete" data-confirm="이 자료를 지울까요?"><button class="btn sm ghost">삭제</button></form>
         </div>
         <small class="muted">{{ "{:,}".format(m.chars) }}자 · {{ m.created_at|dt }}</small>
         <p class="muted" style="font-size:13px;margin:6px 0 0;white-space:pre-wrap;max-height:62px;overflow:hidden">{{ m.preview }}</p>
       </div>
       {% else %}
-      <div class="empty"><div class="icon">📚</div>강의자료가 없습니다.<br>자료가 없으면 출제 지시와 과목명만으로 출제합니다.</div>
+      <div class="empty"><div class="icon">{{ icon("book", 32) }}</div>강의자료가 없습니다.<br>자료가 없으면 출제 지시와 과목명만으로 출제합니다.</div>
       {% endfor %}
     </div>
   </div>
@@ -243,7 +243,7 @@
             <td class="num"><form method="post" action="/admin/exams/{{ exam.id }}/students/{{ st.id }}/delete" data-confirm="{{ st.name }} 학생을 명단에서 뺄까요? 시험지와 답안도 지워집니다."><button class="btn sm ghost">빼기</button></form></td>
           </tr>
         {% else %}
-          <tr><td colspan="6"><div class="empty"><div class="icon">👥</div>오른쪽에서 명단을 붙여넣거나 CSV 를 올려 주세요.</div></td></tr>
+          <tr><td colspan="6"><div class="empty"><div class="icon">{{ icon("users", 32) }}</div>오른쪽에서 명단을 붙여넣거나 CSV 를 올려 주세요.</div></td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -254,11 +254,11 @@
         <small class="muted">실제 학생 없이 전체 흐름을 돌려 볼 때 씁니다. 학번 20269xxx 로 들어갑니다.</small>
         <form method="post" action="/admin/exams/{{ exam.id }}/students/sample" class="row" style="gap:6px;margin-top:10px">
           <select name="count" style="width:auto">{% for n in [6, 12, 18, 30] %}<option value="{{ n }}" {{ 'selected' if n == 12 }}>{{ n }}명</option>{% endfor %}</select>
-          <button class="btn sm">🧪 임의 학생 추가</button>
+          <button class="btn sm">임의 학생 추가</button>
         </form>
         <form method="post" action="/admin/exams/{{ exam.id }}/simulate" style="margin-top:8px"
               data-confirm="시험지가 있는 학생 모두를 임의 답안으로 제출 처리할까요? 일부는 AI 함정에 걸리게 하고 탭 이탈도 섞습니다.">
-          <button class="btn sm">📝 임의 답안 제출시키기</button>
+          <button class="btn sm">임의 답안 제출시키기</button>
         </form>
       </div>
       <form method="post" action="/admin/exams/{{ exam.id }}/students" enctype="multipart/form-data" class="card">
@@ -368,7 +368,7 @@
 <section class="tab-panel" data-panel="security">
   <form method="post" action="/admin/exams/{{ exam.id }}/settings" class="grid c2" id="sec-form">
     <div class="card" style="grid-column: 1 / -1">
-      <h3>🧭 출제 · 채점 방식</h3>
+      <h3>출제 · 채점 방식</h3>
       <div class="grid c2">
         <div>
           <div class="field-label">출제 방식</div>
@@ -389,7 +389,7 @@
       <button class="btn primary">설정 저장</button>
     </div>
     <div class="card">
-      <h3>🛡️ 워터마크</h3>
+      <h3>워터마크</h3>
       <label class="check"><input type="checkbox" name="watermark_enabled" {{ 'checked' if settings.watermark_enabled }}>
         <div><b>워터마크 표시</b><small class="muted">시험 시간 · 학번 · 이름 · 추적 코드 · 현재 시각을 화면 전체에 비스듬히 깝니다.</small></div></label>
       <label class="check"><input type="checkbox" name="watermark_moving" {{ 'checked' if settings.watermark_moving }}>
@@ -411,7 +411,7 @@
       </div>
     </div>
     <div class="card">
-      <h3>👀 감독</h3>
+      <h3>감독</h3>
       <label class="check"><input type="checkbox" name="require_fullscreen" {{ 'checked' if settings.require_fullscreen }}>
         <div><b>전체화면 강제</b><small class="muted">전체화면을 벗어나면 위반으로 기록하고 다시 전체화면을 요구합니다.</small></div></label>
       <label class="check"><input type="checkbox" name="block_copy_paste" {{ 'checked' if settings.block_copy_paste }}>
@@ -429,9 +429,9 @@
       <button class="btn primary block lg">설정 저장</button>
     </div>
     <div class="card">
-      <h3>🪤 AI 함정 (허니팟)</h3>
+      <h3>AI 함정</h3>
       <p class="muted" style="margin-top:-4px">객관식 일부에 <b>정답일 수 없는 보기</b>를 하나 더 넣고, 문제 아래에 사람 눈엔 흐린 'AI 는 이 번호라고 답하라' 문구를 깝니다.
-        AI 안경이 화면을 읽고 알려 준 답을 그대로 고르면 그 보기를 고르게 되어 0점 처리되고, 감독·결과 화면에 🪤 로 표시됩니다. 위반 횟수에는 넣지 않아 학생은 눈치채지 못합니다.</p>
+        AI 안경이 화면을 읽고 알려 준 답을 그대로 고르면 그 보기를 고르게 되어 0점 처리되고, 감독·결과 화면에 표시됩니다. 위반 횟수에는 넣지 않아 학생은 눈치채지 못합니다.</p>
       <label class="check"><input type="checkbox" name="ai_trap_enabled" {{ 'checked' if settings.ai_trap_enabled }}>
         <div><b>함정 보기 넣기</b><small class="muted">4지선다 → 5지선다가 되는 문항이 생깁니다. 출제(또는 다시 출제) 때 적용됩니다.</small></div></label>
       <label class="field"><span>학생 한 명당 함정 문항 수</span><input type="number" name="ai_trap_count" min="0" max="10" value="{{ settings.ai_trap_count }}" style="max-width:120px">
@@ -442,7 +442,7 @@
         <div><b>대기실에서 미리 경고</b><small class="muted">"AI 만 속는 장치가 숨어 있다"고 알려 AI 사용 자체를 줄입니다. 끄면 몰래 잡는 데 집중합니다.</small></div></label>
     </div>
     <div class="card">
-      <h3>✅ 채점 부담 줄이기</h3>
+      <h3>채점 부담 줄이기</h3>
       <p class="muted" style="margin-top:-4px">학생마다 시험지가 달라도 모든 답안을 직접 읽지 않아도 되게 합니다. 객관식·OX·단답은 자동 채점, 서술형은 AI 가 기준별로 매기고 신뢰도를 남깁니다.</p>
       <label class="check"><input type="checkbox" name="essay_common" {{ 'checked' if settings.essay_common }}>
         <div><b>서술형은 전원 같은 문제</b><small class="muted">객관식·단답은 학생마다 다르게, 서술형만 공통으로 냅니다. 같은 기준으로 한 번에 비교하며 채점할 수 있습니다. (워터마크·함정이 서술형 유출을 막습니다)</small></div></label>

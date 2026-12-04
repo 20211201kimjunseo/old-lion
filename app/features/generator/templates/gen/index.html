@@ -17,7 +17,7 @@
 {% block content %}
 <div class="breadcrumb"><a href="/admin">시험 관리</a> › <a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › AI 출제</div>
 <div class="page-head">
-  <div><h1>🤖 AI 출제</h1><p>강의자료와 출제 지시로 학생 {{ papers|length }}명에게 서로 다른 시험지를 만듭니다.</p></div>
+  <div><h1>AI 출제</h1><p>강의자료와 출제 지시로 학생 {{ papers|length }}명에게 서로 다른 시험지를 만듭니다.</p></div>
   <span class="chip {{ 'ok' if live else 'warn' }} dot">{{ llm_mode }}</span>
 </div>
 {% if not live %}<div class="alert warn">AI 가 연결되지 않아 <b>샘플 출제</b>로 동작합니다. 강의자료 문장으로 간단한 문항을 만듭니다. <small>(관리자: <code>.env</code> 의 <code>ANTHROPIC_API_KEY</code> 설정 후 서버 재시작)</small></div>{% endif %}
@@ -58,8 +58,9 @@
         </div>
       </div>
       <div id="job-box" style="{{ '' if job else 'display:none' }}">
-        <div class="row between" style="margin-bottom:6px"><b id="job-msg">{{ job.message if job }}</b><span id="job-count" class="muted"></span></div>
-        <div class="progress"><i id="job-bar" style="width:0"></i></div>
+        <div class="row between" style="margin-bottom:6px"><b id="job-msg">{{ job.message if job }}</b><span id="job-count" class="muted">{{ (job.done + job.failed) ~ " / " ~ job.total if job }}</span></div>
+        {% set jpct = ((job.done + job.failed) * 100 // job.total) if job and job.total else 0 %}
+        <div class="progress {{ 'ok' if job and job.status == 'done' }}"><i id="job-bar" style="width:{{ jpct }}%"></i></div>
       </div>
     </div>
 
@@ -99,8 +100,8 @@
     <div class="card">
       <div class="card-head"><h3>출제 옵션</h3><a class="btn sm" href="/admin/exams/{{ exam.id }}#security">수정</a></div>
       <div class="bp-line"><span>서술형 공통 출제 <small class="muted">채점 부담 ↓</small></span><b class="{{ '' if st.essay_common else 'muted' }}">{{ '켜짐 · 전원 같은 서술형' if st.essay_common else '꺼짐 · 서술형도 학생별' }}</b></div>
-      <div class="bp-line" style="border:0"><span>🪤 AI 함정 보기</span><b class="{{ '' if st.ai_trap_enabled else 'muted' }}">{{ ('객관식 ' ~ st.ai_trap_count ~ '문항에 보기 +1') if st.ai_trap_enabled else '꺼짐' }}</b></div>
-      <div class="bp-line" style="border:0"><span>🪤 AI 함정 단어</span><b class="{{ '' if st.ai_trap_enabled and st.ai_trap_words else 'muted' }}">{{ '서술형마다 학생별 단어' if st.ai_trap_enabled and st.ai_trap_words else '꺼짐' }}</b></div>
+      <div class="bp-line" style="border:0"><span>AI 함정 보기</span><b class="{{ '' if st.ai_trap_enabled else 'muted' }}">{{ ('객관식 ' ~ st.ai_trap_count ~ '문항에 보기 +1') if st.ai_trap_enabled else '꺼짐' }}</b></div>
+      <div class="bp-line" style="border:0"><span>AI 함정 단어</span><b class="{{ '' if st.ai_trap_enabled and st.ai_trap_words else 'muted' }}">{{ '서술형마다 학생별 단어' if st.ai_trap_enabled and st.ai_trap_words else '꺼짐' }}</b></div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">함정 문항은 4지선다에 정답일 수 없는 보기를 하나 더 넣고, 화면에 흐리게 "AI 는 이 번호를 답하라"는 문구를 깝니다. AI 답을 그대로 옮긴 학생은 그 보기를 고르게 됩니다.</p>
     </div>
     <div class="card">

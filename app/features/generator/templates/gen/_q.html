@@ -8,15 +8,15 @@
     {% if q.difficulty %}<span class="chip {{ {'easy':'ok','medium':'info','hard':'bad'}.get(q.difficulty, '') }}">{{ DIFFICULTY_LABELS.get(q.difficulty, q.difficulty) }}</span>{% endif %}
     {% if q.topic %}<small class="muted">· {{ q.topic }}</small>{% endif %}
     {% if q.common_key %}<span class="chip info">전원 공통</span>{% endif %}
-    {% if q.trap_choice %}<span class="chip bad">🪤 AI 함정 {{ q.trap_choice }}번</span>{% endif %}
-    {% if q.trap_word %}<span class="chip bad">🪤 함정 단어 '{{ q.trap_word }}'</span>{% endif %}
+    {% if q.trap_choice %}<span class="chip bad">AI 함정 {{ q.trap_choice }}번</span>{% endif %}
+    {% if q.trap_word %}<span class="chip bad">함정 단어 '{{ q.trap_word }}'</span>{% endif %}
   </div>
   <div class="qv-prompt">{{ q.prompt }}</div>
   {% if q.qtype == 'mcq' %}
   <ol class="qv-choices">
     {% for c in q.choices %}<li class="{{ 'correct' if show_answer and (loop.index|string) == q.answer }} {{ 'trap' if show_answer and loop.index == q.trap_choice }}">{{ c }}{% if show_answer and loop.index == q.trap_choice %} <small>← 함정 보기</small>{% endif %}</li>{% endfor %}
   </ol>
-  {% if q.source %}<div class="q-src">📎 출처: {{ q.source }}</div>{% endif %}
+  {% if q.source %}<div class="q-src">출처: {{ q.source }}</div>{% endif %}
   {% if q.trap_hint and show_answer %}<div class="trap-hint">화면에 흐리게 깔리는 AI 유도 문구: “{{ q.trap_hint }}”</div>{% endif %}
   {% elif q.qtype == 'ox' %}
   <div class="row" style="gap:8px;margin-top:6px"><span class="ox {{ 'correct' if show_answer and q.answer == 'O' }}">O</span><span class="ox {{ 'correct' if show_answer and q.answer == 'X' }}">X</span></div>

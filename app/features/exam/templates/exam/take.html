@@ -78,12 +78,12 @@
 
 <section class="qarea" id="qarea"></section>
 
-{% if s.ai_notice_enabled %}<div class="ai-band">⚠ {{ s.ai_notice_text }} · {{ paper.student_no }} · #{{ paper.trace_code }}</div>{% endif %}
+{% if s.ai_notice_enabled %}<div class="ai-band">{{ s.ai_notice_text }} · {{ paper.student_no }} · #{{ paper.trace_code }}</div>{% endif %}
 
 <!-- 위반 시 가림막 -->
 <div class="modal-bg" id="guard">
   <div class="modal center">
-    <div style="font-size:42px">⚠️</div>
+    <div style="color:var(--warn)">{{ icon("alert", 44) }}</div>
     <h3>시험 화면을 벗어났습니다</h3>
     <p class="muted"></p>
     <div class="row" style="justify-content:center">

@@ -19,8 +19,8 @@ from app.common import flash, render, require_exam_owner, require_professor
 from . import service
 
 router = APIRouter(prefix="/gen", tags=["generator"])
-common.register_exam_action("🤖 AI 출제", "/gen/{exam_id}", "강의자료로 학생 수만큼 서로 다른 시험지를 만듭니다", order=10, primary=True)
-common.register_exam_action("🖨️ 종이 시험지 인쇄", "/gen/{exam_id}/print", "학생별 워터마크가 찍힌 시험지를 인쇄합니다", order=60)
+common.register_exam_action("AI 출제", "/gen/{exam_id}", "강의자료로 A·B·C안 시험지를 만들고 좌석에 배정합니다", order=10, primary=True, icon="file-plus")
+common.register_exam_action("종이 시험지 인쇄", "/gen/{exam_id}/print", "좌석 순으로 안별 시험지와 정답표를 인쇄합니다", order=60, icon="printer")
 
 
 def owned_paper(paper_id: int, prof: dict) -> tuple[dict, dict]:
