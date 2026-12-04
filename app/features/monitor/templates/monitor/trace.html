@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}유출 추적{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>🔎 유출 추적</h1>
+<div class="page-head"><div><h1>유출 추적</h1>
   <p>단톡방·커뮤니티·AI 서비스에 올라온 시험 화면 사진의 워터마크에서 <b>#추적 코드</b>(5글자)나 학번을 찾아 입력하세요.</p></div></div>
 <form class="card row" style="margin-bottom:18px">
   <input type="search" name="code" value="{{ code }}" placeholder="예: K7Q2M 또는 20260001" autofocus style="font-size:20px;font-weight:700;letter-spacing:.1em;max-width:380px">
@@ -30,7 +30,7 @@
     </div>
   </div>
   {% else %}
-  <div class="card empty"><div class="icon">🤷</div>'{{ code }}' 에 해당하는 시험지가 없습니다.</div>
+  <div class="card empty"><div class="icon">{{ icon("search", 32) }}</div>'{{ code }}' 에 해당하는 시험지가 없습니다.</div>
   {% endfor %}
 {% endif %}
 {% endblock %}

@@ -37,10 +37,10 @@
 <div class="breadcrumb"><a href="/admin">시험 관리</a> › <a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › <a href="/monitor/{{ exam.id }}/results">채점 결과</a> › {{ '안별 채점' if manual else '검토 큐' }}</div>
 <div class="page-head">
   {% if manual %}
-  <div><h1 class="mb0">✅ 안별 채점</h1>
+  <div><h1 class="mb0">안별 채점</h1>
     <p>객관식·OX·단답은 정답 대조가 끝났습니다. 서술형과 정답에 가까운 단답만 "A안 3번"처럼 같은 문항끼리 모았습니다. 채점 기준을 체크하면 부분점수가 합산됩니다. 점수는 교수님이 정합니다.</p></div>
   {% else %}
-  <div><h1 class="mb0">✅ 채점 검토 큐</h1>
+  <div><h1 class="mb0">채점 검토</h1>
     <p>AI 신뢰도 {{ (threshold * 100)|round|int }}% 미만인 답안만 모았습니다. 같은 문항끼리 묶여 있어 기준을 한 번 읽고 연달아 확정하면 됩니다.</p></div>
   {% endif %}
   <div class="row" style="gap:8px">
@@ -63,15 +63,15 @@
       <span class="chip">{{ QTYPE_LABELS[g.qtype] }}</span> <span class="chip">{{ g.points|score }}점</span> {{ g.rows|length }}명</h3>
   </div>
   <div style="margin-top:10px;font-size:15.5px;line-height:1.7;white-space:pre-wrap">{{ g.prompt }}</div>
-  <div class="key"><div><b>{{ '모범답안' if g.qtype == 'essay' else '정답' }}</b>{{ g.answer|replace('|', ' / ') }}</div><div><b>채점 기준</b>{{ g.rubric or '모범답안과의 일치 정도' }}{% if g.source %}<br><small class="muted">📎 {{ g.source }}</small>{% endif %}</div></div>
+  <div class="key"><div><b>{{ '모범답안' if g.qtype == 'essay' else '정답' }}</b>{{ g.answer|replace('|', ' / ') }}</div><div><b>채점 기준</b>{{ g.rubric or '모범답안과의 일치 정도' }}{% if g.source %}<br><small class="muted">출처: {{ g.source }}</small>{% endif %}</div></div>
   {% if g.terms %}<div class="terms">핵심어 표시: {% for t in g.terms %}<mark>{{ t }}</mark>{% endfor %} <small>(읽기 돕기용, 점수에는 반영하지 않음)</small></div>{% endif %}
   {% for it in g.rows %}{% set c = it.ai_confidence or 0 %}
   <div class="ans" data-id="{{ it.answer_id }}" data-score="{{ it.score|score if it.score is not none else '' }}" data-max="{{ it.points|score }}">
     <div>
       <div class="who"><a href="/monitor/{{ exam.id }}/paper/{{ it.paper_id }}" target="_blank">{{ it.student_no }} {{ it.name }}</a>{% if not g.common %} · {{ it.seq }}번{% endif %}
-        {% if it.trap_hit %}<span class="chip bad">🪤 함정 단어 '{{ it.trap_word }}'</span>{% endif %}</div>
+        {% if it.trap_hit %}<span class="chip bad">함정 단어 '{{ it.trap_word }}'</span>{% endif %}</div>
       <div class="resp">{{ it.response_html }}</div>
-      {% if it.feedback and (not manual or it.qtype != 'essay') %}<div class="ai">{{ '🤖 ' if not manual else '' }}{{ it.feedback }}</div>{% endif %}
+      {% if it.feedback and (not manual or it.qtype != 'essay') %}<div class="ai">{{ 'AI 제안 · ' if not manual else '' }}{{ it.feedback }}</div>{% endif %}
     </div>
     <div class="side">
       {% if manual %}
@@ -90,7 +90,7 @@
 </div>
 {% else %}
 <div class="card empty" style="padding:48px;text-align:center">
-  <div style="font-size:42px">🎉</div><h3>{{ '채점할 답안이 없습니다' if manual else '검토할 답안이 없습니다' }}</h3>
+  <div style="color:var(--ok)">{{ icon("check-circle", 44) }}</div><h3>{{ '채점할 답안이 없습니다' if manual else '검토할 답안이 없습니다' }}</h3>
   <p class="muted">확정 {{ counts.done }}개{% if counts.sure %} · 신뢰도 높은 AI 채점 {{ counts.sure }}개는 위 버튼으로 한 번에 확정하세요{% endif %}.</p>
   <a class="btn" href="/monitor/{{ exam.id }}/results">채점 결과로</a>
 </div>
@@ -128,7 +128,7 @@ async function approve(card) {
     document.getElementById("bar").style.width = `${doneN / TOTAL * 100}%`;
     input.blur();
     const n = nextOpen(cards.indexOf(card) + 1);
-    if (n >= 0) focusCard(n); else toast("이 화면의 답안을 모두 확정했습니다 🎉", "ok");
+    if (n >= 0) focusCard(n); else toast("이 화면의 답안을 모두 확정했습니다", "ok");
   } catch (e) { toast(e.message, "bad"); }
 }
 cards.forEach((c, i) => {

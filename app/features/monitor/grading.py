@@ -189,13 +189,13 @@ async def grade_paper(paper_id: int, use_ai: bool = True) -> None:
                     fb = (f"[{crit}] " if crit else "") + g["feedback"]
                     conf = g.get("confidence", 0.5)
                     if q["id"] in trapped:  # 점수는 그대로 두고 반드시 교수 검토로
-                        fb, conf = f"🪤 함정 단어 '{q['trap_word']}' 포함 · AI 사용 의심 — " + fb, 0.0
+                        fb, conf = f"함정 단어 '{q['trap_word']}' 포함 · AI 사용 의심 — " + fb, 0.0
                     _upsert(q["id"], paper_id, score, fb, "ai", conf)
         else:
             for q, resp in essays:
                 s, fb, conf = _mock_essay(q, resp)
                 if q["id"] in trapped:
-                    fb, conf = f"🪤 함정 단어 '{q['trap_word']}' 포함 · AI 사용 의심 — " + fb, 0.0
+                    fb, conf = f"함정 단어 '{q['trap_word']}' 포함 · AI 사용 의심 — " + fb, 0.0
                 _upsert(q["id"], paper_id, s, fb, "ai", conf)
     recompute(paper_id)
 

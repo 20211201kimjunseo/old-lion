@@ -29,7 +29,7 @@
 {% block content %}
 <div class="breadcrumb"><a href="/admin">시험 관리</a> › <a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › 실시간 감독</div>
 <div class="page-head">
-  <div><h1 class="mb0">👀 실시간 감독 <span class="chip ok dot live" id="live-chip">실시간</span></h1>
+  <div><h1 class="mb0">실시간 감독 <span class="chip ok dot live" id="live-chip">실시간</span></h1>
     <p>{{ exam.course }} · 3초마다 갱신 · 학생 카드를 누르면 상세 기록</p></div>
   <div class="row">
     <div style="text-align:right"><small class="muted">종료까지</small><div class="big-timer" id="left">--:--</div></div>
@@ -44,7 +44,7 @@
   <div class="stat"><div class="label">대기·미입장</div><div class="value" id="c-waiting">-</div></div>
   <div class="stat"><div class="label">응시 중</div><div class="value" style="color:var(--info)" id="c-in">-</div></div>
   <div class="stat"><div class="label">연결 끊김</div><div class="value" style="color:var(--warn)" id="c-off">-</div></div>
-  <div class="stat"><div class="label">위반 있음</div><div class="value" style="color:var(--bad)" id="c-flag">-</div><div class="sub">🪤 AI 함정 <b id="c-trap">0</b>명</div></div>
+  <div class="stat"><div class="label">위반 있음</div><div class="value" style="color:var(--bad)" id="c-flag">-</div><div class="sub">AI 함정 <b id="c-trap">0</b>명</div></div>
   <div class="stat"><div class="label">제출</div><div class="value" style="color:var(--ok)" id="c-sub">-</div></div>
 </div>
 
@@ -111,7 +111,7 @@ function render() {
       <div class="bar"><i style="width:${p.total ? p.answered / p.total * 100 : 0}%"></i></div>
       <div class="meta"><span>${p.answered}/${p.total} 답함${p.status === "in_progress" ? ` · ${p.current_q + 1}번 보는 중` : ""}</span>
         <span style="color:${p.violation_count ? "var(--bad)" : "inherit"};font-weight:${p.violation_count ? 800 : 400}">위반 ${p.violation_count}</span></div>
-      ${p.ai_trap ? `<div class="lastv" style="color:var(--bad);font-weight:800">🪤 AI 함정 ${p.ai_trap}건</div>` : ""}
+      ${p.ai_trap ? `<div class="lastv" style="color:var(--bad);font-weight:800">AI 함정 ${p.ai_trap}건</div>` : ""}
       ${p.last_violation_label ? `<div class="lastv">최근: ${esc(p.last_violation_label)}</div>` : ""}
       ${p.score !== null && p.score !== undefined ? `<div class="meta" style="margin-top:4px"><span>점수</span><b>${p.score} / ${p.max_score}</b></div>` : ""}
     </div>`).join("") || '<div class="empty">해당하는 학생이 없습니다</div>';
@@ -136,12 +136,13 @@ async function poll() {
     document.getElementById("live-chip").className = "chip ok dot live";
   } catch (e) { document.getElementById("live-chip").className = "chip bad dot"; }
 }
-let leftSec = state.seconds_left;
-setInterval(() => {
+let leftSec = state.seconds_left + 1;
+function tick() {
   leftSec = Math.max(0, leftSec - 1);
   const h = Math.floor(leftSec / 3600), m = Math.floor(leftSec % 3600 / 60), s = leftSec % 60;
   document.getElementById("left").textContent = state.phase === "after" ? "종료됨" : (h ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
-}, 1000);
+}
+tick(); setInterval(tick, 1000);
 setInterval(async () => { await poll(); leftSec = state.seconds_left; }, 3000);
 
 document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => {

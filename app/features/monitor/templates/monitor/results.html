@@ -17,7 +17,7 @@
 {% block content %}
 <div class="breadcrumb"><a href="/admin">시험 관리</a> › <a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › 채점 결과</div>
 <div class="page-head">
-  <div><h1 class="mb0">📊 채점 · 결과</h1><p>제출 {{ r.submitted }}명 · 객관식/OX/단답 자동 채점 + 서술형 AI 채점 ({{ llm_mode }})</p></div>
+  <div><h1 class="mb0">채점 · 결과</h1><p>제출 {{ r.submitted }}명 · 객관식·OX·단답 자동 채점 · {{ "서술형은 교수 직접 채점" if r.review.manual else "서술형 AI 예비 채점 (" ~ llm_mode ~ ")" }}{{ " · 채점 전 서술형은 평균에 0점으로 들어갑니다" if r.review.manual and r.review.low else "" }}</p></div>
   <div class="row" style="gap:6px">
     <button class="btn primary" id="btn-grade">미채점 답안 채점</button>
     <button class="btn" id="btn-regrade">전체 다시 채점</button>
@@ -32,17 +32,17 @@
 {% if r.review.low or r.review.sure %}
 <div class="card review-banner" style="margin-bottom:16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap">
   {% if r.review.manual %}
-  <div style="flex:1;min-width:260px"><b style="font-size:16px">✅ 직접 채점할 답안 {{ r.review.low }}개</b>
+  <div style="flex:1;min-width:260px"><b style="font-size:16px">직접 채점할 답안 {{ r.review.low }}개</b>
     <div class="muted" style="margin-top:4px">객관식·OX·단답은 정답 대조가 끝났습니다. 서술형은 "A안 3번"처럼 같은 문항끼리 묶어 두었습니다. 확정 {{ r.review.done }}개.</div></div>
   <a class="btn primary" href="/monitor/{{ exam.id }}/review">안별 채점 열기 ({{ r.review.low }})</a>
   {% else %}
-  <div style="flex:1;min-width:260px"><b style="font-size:16px">✅ 교수님이 볼 답안은 {{ r.review.low }}개뿐입니다</b>
+  <div style="flex:1;min-width:260px"><b style="font-size:16px">교수님이 볼 답안은 {{ r.review.low }}개뿐입니다</b>
     <div class="muted" style="margin-top:4px">AI 가 자신 있게 채점한 {{ r.review.sure }}개는 한 번에 확정하고, 애매한 것만 문항별로 모아 봅니다. 확정 {{ r.review.done }}개.</div></div>
   <a class="btn primary" href="/monitor/{{ exam.id }}/review">검토 큐 열기 ({{ r.review.low }})</a>
   {% endif %}
 </div>{% endif %}
 {% if r.trapped %}
-<div class="alert bad"><b>🪤 AI 함정에 걸린 학생 {{ r.trapped|length }}명</b> — 정답일 수 없는 함정 보기를 골랐거나, 그 학생에게만 지정된 함정 단어가 답안에 있습니다. 근거를 확인해 판단해 주세요:
+<div class="alert bad"><b>AI 함정에 걸린 학생 {{ r.trapped|length }}명</b> — 정답일 수 없는 함정 보기를 골랐거나, 그 학생에게만 지정된 함정 단어가 답안에 있습니다. 근거를 확인해 판단해 주세요:
   {% for p in r.trapped %}<a href="/monitor/{{ exam.id }}/paper/{{ p.id }}">{{ p.name }}({{ p.ai_trap }}건)</a>{{ ', ' if not loop.last }}{% endfor %}</div>
 {% endif %}
 
@@ -106,7 +106,7 @@
           <td class="num"><b>{{ p.score|score }}</b> / {{ p.max_score|score }}</td>
           <td class="num">{{ ((p.score / p.max_score * 100)|round(1)) if p.score is not none and p.max_score else '-' }}</td>
           <td class="num" style="{{ 'color:var(--bad);font-weight:800' if p.violation_count }}">{{ p.violation_count }}</td>
-          <td class="num">{% if p.ai_trap %}<span class="chip bad">🪤 {{ p.ai_trap }}</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+          <td class="num">{% if p.ai_trap %}<span class="chip bad">{{ p.ai_trap }}</span>{% else %}<span class="muted">0</span>{% endif %}</td>
           <td>{{ p.submitted_at|dt('%H:%M:%S') }}</td><td class="mono">{{ p.trace_code }}</td>
           <td class="num">{% if p.status in ('submitted','graded') %}<a class="btn sm" href="/monitor/{{ exam.id }}/paper/{{ p.id }}">답안 보기</a>{% endif %}</td>
         </tr>

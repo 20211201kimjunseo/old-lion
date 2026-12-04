@@ -39,8 +39,8 @@
       {% set full = sc is not none and sc >= q.points %}
       <div class="resp {{ 'ok' if full else ('no' if sc is not none and sc == 0 else '') }}">{{ a.get('response') or '(무응답)' }}{% if q.qtype == 'mcq' and a.get('response') %}번{% endif %}</div>
       <small class="muted">정답: {{ q.answer.replace('|', ' / ') }}{% if q.rubric %} · 기준: {{ q.rubric }}{% endif %}</small>
-      {% if q.trap_word %}<small class="muted" style="display:block">🪤 이 학생의 함정 단어: '{{ q.trap_word }}'{% if q.trap_word|replace(' ','') in (a.get('response') or '')|replace(' ','') %} — <b style="color:var(--bad)">답안에 있음</b>{% endif %}</small>{% endif %}
-      {% if q.source %}<small class="muted" style="display:block">📎 출처: {{ q.source }}</small>{% endif %}
+      {% if q.trap_word %}<small class="muted" style="display:block">이 학생의 함정 단어: '{{ q.trap_word }}'{% if q.trap_word|replace(' ','') in (a.get('response') or '')|replace(' ','') %} — <b style="color:var(--bad)">답안에 있음</b>{% endif %}</small>{% endif %}
+      {% if q.source %}<small class="muted" style="display:block">출처: {{ q.source }}</small>{% endif %}
       <input type="text" name="feedback_{{ q.id }}" value="{{ a.get('feedback') or '' }}" placeholder="채점 근거·코멘트" style="margin-top:6px;padding:6px 10px;font-size:13px">
     </div>
     {% endfor %}

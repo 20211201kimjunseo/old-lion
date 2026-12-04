@@ -24,9 +24,9 @@ from . import grading
 
 router = APIRouter(prefix="/monitor", tags=["monitor"])
 common.register_nav("유출 추적", "/monitor/trace", order=40)
-common.register_exam_action("👀 실시간 감독", "/monitor/{exam_id}", "응시 현황, 탭 이탈·전체화면 해제 같은 위반을 실시간으로 봅니다", order=20)
-common.register_exam_action("📊 채점 · 결과", "/monitor/{exam_id}/results", "자동 채점 + 서술형 AI 채점, 통계, CSV 내보내기", order=30)
-common.register_exam_action("✅ 안별 채점", "/monitor/{exam_id}/review", "서술형을 \"A안 3번\"처럼 묶어 루브릭 체크리스트로 채점", order=35)
+common.register_exam_action("실시간 감독", "/monitor/{exam_id}", "응시 현황, 탭 이탈·전체화면 해제 같은 위반을 실시간으로 봅니다", order=20, icon="eye")
+common.register_exam_action("채점 · 결과", "/monitor/{exam_id}/results", "객관식 자동 채점, 안별 평균, CSV 내보내기", order=30, icon="bar-chart")
+common.register_exam_action("안별 채점", "/monitor/{exam_id}/review", "서술형을 \"A안 3번\"처럼 묶어 채점 기준 체크리스트로 채점", order=35, icon="check-square")
 
 STALE_SECONDS = 35
 EVENT_LABELS = {
@@ -35,7 +35,7 @@ EVENT_LABELS = {
     "context_menu": "우클릭", "print_attempt": "캡처·인쇄 키", "devtools_key": "개발자 도구 키",
     "watermark_tamper": "워터마크 제거 시도", "multi_session": "동시 접속", "screen_change": "화면 크기 급변",
     "submit": "제출", "auto_submit_time": "시간 종료 자동 제출", "auto_submit_violation": "위반 누적 자동 제출",
-    "ai_trap": "🪤 AI 함정", "grade_error": "채점 오류", "force_submit": "교수가 강제 제출", "reopen": "교수가 재응시 허용",
+    "ai_trap": "AI 함정", "grade_error": "채점 오류", "force_submit": "교수가 강제 제출", "reopen": "교수가 재응시 허용",
 }
 
 
@@ -59,7 +59,7 @@ def live_state(exam: dict) -> dict:
                   (SELECT COUNT(*) FROM questions q WHERE q.paper_id = p.id) AS total,
                   (SELECT COUNT(*) FROM answers a WHERE a.paper_id = p.id AND TRIM(a.response) != '') AS answered,
                   (SELECT COUNT(*) FROM events e WHERE e.paper_id = p.id AND e.kind = 'ai_trap') AS ai_trap,
-                  (SELECT kind FROM events e WHERE e.paper_id = p.id AND e.severity >= 2 ORDER BY e.id DESC LIMIT 1) AS last_violation
+                  (SELECT kind FROM events e WHERE e.paper_id = p.id AND e.severity >= 2 ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS last_violation
            FROM papers p JOIN students s ON s.id = p.student_id
            WHERE p.exam_id = ? ORDER BY s.student_no""",
         (exam["id"],),
@@ -86,7 +86,7 @@ def live_state(exam: dict) -> dict:
     feed = db.rows(
         """SELECT e.id, e.kind, e.detail, e.severity, e.created_at, s.name, s.student_no, p.id AS paper_id
            FROM events e JOIN papers p ON p.id = e.paper_id JOIN students s ON s.id = p.student_id
-           WHERE p.exam_id = ? AND e.severity >= 1 ORDER BY e.id DESC LIMIT 40""",
+           WHERE p.exam_id = ? AND e.severity >= 1 ORDER BY e.created_at DESC, e.id DESC LIMIT 40""",
         (exam["id"],),
     )
     for f in feed:
@@ -111,7 +111,7 @@ async def trace(request: Request, code: str = "", prof: dict = Depends(require_p
             (prof["id"], f"%{code}%", code),
         )
         for r in results:
-            r["events"] = db.rows("SELECT kind, detail, created_at FROM events WHERE paper_id = ? AND severity >= 1 ORDER BY id", (r["id"],))
+            r["events"] = db.rows("SELECT kind, detail, created_at FROM events WHERE paper_id = ? AND severity >= 1 ORDER BY created_at, id", (r["id"],))
             for e in r["events"]:
                 e["label"] = EVENT_LABELS.get(e["kind"], e["kind"])
     return render(request, "monitor/trace.html", code=code, results=results)
@@ -180,7 +180,7 @@ async def paper_detail(request: Request, exam_id: int, paper_id: int, prof: dict
         raise HTTPException(404)
     questions = db.get_questions(paper_id)
     answers = db.get_answers(paper_id)
-    events = db.rows("SELECT * FROM events WHERE paper_id = ? ORDER BY id", (paper_id,))
+    events = db.rows("SELECT * FROM events WHERE paper_id = ? ORDER BY created_at, id", (paper_id,))
     for e in events:
         e["label"] = EVENT_LABELS.get(e["kind"], e["kind"])
     ids = [r["id"] for r in db.rows("SELECT p.id FROM papers p JOIN students s ON s.id = p.student_id WHERE p.exam_id = ? AND p.status IN ('submitted','graded') ORDER BY s.student_no", (exam_id,))]
@@ -252,13 +252,13 @@ def results_data(exam_id: int) -> dict:
     by_type = db.rows(
         """SELECT q.qtype, COUNT(*) AS n, SUM(COALESCE(a.score, 0)) AS got, SUM(q.points) AS total
            FROM questions q JOIN papers p ON p.id = q.paper_id LEFT JOIN answers a ON a.question_id = q.id
-           WHERE p.exam_id = ? AND p.status IN ('submitted', 'graded') GROUP BY q.qtype""",
+           WHERE p.exam_id = ? AND p.status IN ('submitted', 'graded') AND NOT (a.id IS NOT NULL AND a.score IS NULL) GROUP BY q.qtype""",
         (exam_id,),
     )
     by_topic = db.rows(
         """SELECT q.topic, COUNT(*) AS n, SUM(COALESCE(a.score, 0)) AS got, SUM(q.points) AS total
            FROM questions q JOIN papers p ON p.id = q.paper_id LEFT JOIN answers a ON a.question_id = q.id
-           WHERE p.exam_id = ? AND p.status IN ('submitted', 'graded') AND q.topic != ''
+           WHERE p.exam_id = ? AND p.status IN ('submitted', 'graded') AND q.topic != '' AND NOT (a.id IS NOT NULL AND a.score IS NULL)
            GROUP BY q.topic HAVING n >= 1 ORDER BY (SUM(COALESCE(a.score, 0)) * 1.0 / SUM(q.points)) ASC LIMIT 12""",
         (exam_id,),
     )
