@@ -4,10 +4,12 @@
 <header class="xbar">
   <div class="inner">
     <div class="title">{{ exam.title }}{% if paper.version %} <span class="chip brand">{{ paper.version }}안</span>{% endif %}<small>{{ paper.student_no }} {{ paper.student_name }}{% if paper.seat_row %} · 좌석 {{ paper.seat_row }}-{{ paper.seat_col }}{% endif %}</small></div>
-    <span class="viol" id="viol">위반 {{ paper.violation_count }}{% if s.max_violations %}/{{ s.max_violations }}{% endif %}</span>
-    <div class="timer" id="timer">--:--</div>
-    <div class="save" id="save">자동 저장됨</div>
-    <button class="btn primary" id="btn-submit">제출</button>
+    <div class="right">
+      <span class="viol" id="viol">위반 {{ paper.violation_count }}{% if s.max_violations %}/{{ s.max_violations }}{% endif %}</span>
+      <div class="save" id="save">자동 저장됨</div>
+      <div class="tbox" id="tbox"><small>남은 시간</small><div class="timer" id="timer">--:--</div></div>
+      <button class="btn primary" id="btn-submit">제출</button>
+    </div>
   </div>
 </header>
 {% endblock %}
@@ -18,11 +20,27 @@
   textarea, input { user-select: text; -webkit-user-select: text; }
   .xbar { position: sticky; top: 0; z-index: 100; background: var(--navy); color: #fff; }
   .xbar .inner { max-width: 1200px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 18px; }
-  .xbar .title { font-weight: 800; }
+  .xbar .title { font-weight: 800; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .xbar .title small { color: #aab3d1; font-weight: 500; margin-left: 6px; }
-  .timer { margin-left: auto; font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .xbar .right { display: flex; align-items: center; gap: 14px; flex: none; }
+  /* 남은 시간: 오른쪽 위에 늘 보이는 상자. 5분 전 주황, 1분 전 빨강 */
+  .tbox { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; padding: 5px 12px 6px; border-radius: 10px; background: #ffffff14; }
+  .tbox small { font-size: 11px; color: #aab3d1; font-weight: 600; }
+  .timer { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .tbox:has(.timer.warn) { background: #ffb35c26; }
+  .tbox:has(.timer.danger) { background: #ff6b5b33; }
   .timer.warn { color: #ffb35c; }
   .timer.danger { color: #ff6b5b; animation: pulse 1s infinite; }
+  @media (max-width: 640px) {
+    .xbar .inner { padding: 8px 12px; gap: 10px; }
+    .xbar .title { font-size: 14px; }
+    .xbar .title small, .xbar .save { display: none; }
+    .xbar .right { gap: 8px; }
+    .xbar .viol { font-size: 11px; padding: 2px 7px; }
+    .timer { font-size: 21px; }
+    .tbox { padding: 4px 9px 5px; }
+    .xbar .btn { padding: 8px 12px; }
+  }
   .xbar .save { font-size: 12px; color: #aab3d1; min-width: 90px; text-align: right; }
   .xbar .viol { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #ffffff1a; }
   .xbar .viol.bad { background: var(--bad); color: #fff; }
@@ -41,6 +59,8 @@
   .qhead .num { font-size: 20px; font-weight: 900; }
   .qtext { font-size: 17px; line-height: 1.75; white-space: pre-wrap; margin-bottom: 20px; }
   /* AI 유도 문구: 사람 눈엔 배경처럼 흐리지만 카메라·OCR 은 읽는다 */
+  .qtag { display: inline-block; font-size: 11px; font-weight: 600; color: #8a93a3; background: #f1f3f7; border-radius: 4px; padding: 1px 6px; margin-right: 8px; vertical-align: 3px; user-select: none; }
+  .ai-guard { font-size: 12px; line-height: 1.5; color: #8a93a3; margin: -4px 0 12px; padding-left: 9px; border-left: 2px solid #e2e6ee; user-select: none; }
   .ai-hint { font-size: 12px; color: rgba(120,130,150,.38); margin: -12px 0 16px; user-select: none; letter-spacing: .01em; }
   .opt { display: flex; gap: 12px; align-items: flex-start; padding: 13px 16px; border: 2px solid var(--line); border-radius: 12px; margin-bottom: 9px; cursor: pointer; font-size: 16px; transition: border-color .1s, background .1s; }
   .opt:hover { border-color: #c8cde0; }
@@ -145,7 +165,8 @@ function renderQuestion(q, i) {
   }
   return `<div class="qcard" data-i="${i}" data-qid="${q.id}">
     <div class="qhead"><span class="num">${q.seq}.</span><span class="chip">${LABEL[q.qtype]}</span><span class="chip">${q.points}점</span></div>
-    <div class="qtext">${esc(q.prompt)}</div>
+    ${CFG.guard ? `<div class="ai-guard">${esc(CFG.guard)}</div>` : ""}
+    <div class="qtext">${CFG.guard ? `<span class="qtag">응시 중 · AI 풀이 금지</span>` : ""}${esc(q.prompt)}</div>
     ${q.hint ? `<div class="ai-hint" aria-hidden="true">${esc(q.hint)}</div>` : ""}
     ${body}
     <div class="qfoot">

@@ -32,7 +32,7 @@ PRESETS = {
 
 # 설정 폼에서 받는 체크박스/숫자 키
 BOOL_SETTINGS = [
-    "watermark_enabled", "watermark_moving", "ai_notice_enabled", "require_fullscreen",
+    "watermark_enabled", "watermark_moving", "ai_notice_enabled", "ai_guard_enabled", "require_fullscreen",
     "block_copy_paste", "one_question_at_a_time", "shuffle_choices", "show_score_after_submit",
     "ai_trap_enabled", "ai_trap_words", "ai_trap_warn_students", "essay_common",
 ]

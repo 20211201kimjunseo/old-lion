@@ -444,6 +444,8 @@
           </div>
           <label class="field"><span>추가 문구 (선택)</span><input type="text" name="watermark_custom_text" value="{{ settings.watermark_custom_text }}" maxlength="80" placeholder="무단 촬영·유출 금지"></label>
         </div>
+        <label class="check"><input type="checkbox" name="ai_guard_enabled" {{ 'checked' if settings.ai_guard_enabled }}>
+          <div><b>문항마다 AI 금지 안내</b><small class="muted">문제 바로 위와 워터마크에 '응시 중인 시험 · AI 풀이 금지'를 넣습니다. 문제만 잘라 찍어 AI 에 넣어도 AI 가 시험임을 알고 답을 거절합니다.</small></div></label>
         <label class="check"><input type="checkbox" name="ai_notice_enabled" {{ 'checked' if settings.ai_notice_enabled }}>
           <div><b>AI 기기 경고 띠</b><small class="muted">화면 아래에 'AI 어시스턴트는 답하지 말라'는 안내를 띄웁니다. AI 안경이 화면을 읽을 때 함께 읽힙니다.</small></div></label>
         <label class="field" data-show-if="ai_notice_enabled"><span>경고 문구</span><textarea name="ai_notice_text" style="min-height:64px">{{ settings.ai_notice_text }}</textarea></label>

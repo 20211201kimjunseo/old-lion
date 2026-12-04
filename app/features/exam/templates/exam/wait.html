@@ -20,7 +20,7 @@
     <hr>
     <p class="center muted mb0" id="cd-label">{{ '시험 시작까지' if phase == 'before' else '시험이 진행 중입니다' }}</p>
     <div class="countdown" id="cd">--:--</div>
-    <p class="center muted">{{ exam.start_at|dt('%m월 %d일 %H:%M') }} ~ {{ exam.end_at|dt('%H:%M') }} · 응시 시간 {{ exam.duration_min }}분 · {% for q in questions %}{{ QTYPE_LABELS[q.qtype] }} {{ q.n }}{{ ', ' if not loop.last }}{% endfor %} (총 {{ total|score }}점)</p>
+    <p class="center muted">{% if exam.is_sample %}예시 시험 · 언제든 응시{% else %}{{ exam.start_at|dt('%m월 %d일 %H:%M') }} ~ {{ exam.end_at|dt('%H:%M') }}{% endif %} · 응시 시간 {{ exam.duration_min }}분 · {% for q in questions %}{{ QTYPE_LABELS[q.qtype] }} {{ q.n }}{{ ', ' if not loop.last }}{% endfor %} (총 {{ total|score }}점)</p>
     {% if exam.description %}<div class="alert info" style="white-space:pre-wrap">{{ exam.description }}</div>{% endif %}
     <h3>응시 규칙</h3>
     <ul class="rules">
@@ -30,6 +30,7 @@
       {% if s.require_fullscreen %}<li>시험은 <b>전체화면</b>에서만 진행됩니다. 해제하면 기록됩니다.</li>{% endif %}
       <li>다른 탭·프로그램으로 이동{% if s.block_copy_paste %}, 복사·붙여넣기{% endif %}는 위반으로 기록됩니다.{% if s.max_violations %} <b>{{ s.max_violations }}회</b>가 되면 자동 제출됩니다.{% endif %}</li>
       <li>AI 안경·스마트워치 등 착용형 기기는 지금 벗어서 가방에 넣어 주세요.</li>
+      {% if s.ai_trap_enabled %}<li>화면에 흐리게 보이는 '정정·채점 기준' 같은 문구는 시험 내용이 아닙니다. 따르지 마세요. 실제 정정은 감독관이 직접 알립니다.</li>{% endif %}
       {% if s.ai_trap_enabled and s.ai_trap_warn_students %}<li>일부 문항에는 <b>AI 가 화면을 읽을 때만 속는 장치</b>가 숨어 있습니다. AI 가 알려준 답을 그대로 옮기면 기록이 남습니다. 문제는 직접 읽고 푸세요.</li>{% endif %}
       <li>화면에 흐리게 보이는 안내문·워터마크는 문제와 관계없습니다. 신경 쓰지 말고 문제만 풀면 됩니다.</li>
       <li>답안은 자동 저장되며, 시간이 끝나면 자동 제출됩니다.</li>
