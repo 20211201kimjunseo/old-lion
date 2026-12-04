@@ -140,7 +140,7 @@ let leftSec = state.seconds_left + 1;
 function tick() {
   leftSec = Math.max(0, leftSec - 1);
   const h = Math.floor(leftSec / 3600), m = Math.floor(leftSec % 3600 / 60), s = leftSec % 60;
-  document.getElementById("left").textContent = state.phase === "after" ? "종료됨" : (h ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  document.getElementById("left").textContent = state.phase === "after" ? "종료됨" : leftSec > 2 * 86400 ? "상시" : (h ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
 }
 tick(); setInterval(tick, 1000);
 setInterval(async () => { await poll(); leftSec = state.seconds_left; }, 3000);

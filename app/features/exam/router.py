@@ -120,9 +120,16 @@ async def enter(request: Request, code: str = Form(...), student_no: str = Form(
     if not exam:
         return fail("응시 코드가 맞지 않습니다")
     exam = db.get_exam(exam["id"])
+    if exam.get("is_sample"):
+        # 예시 시험: 명단 없이 누구나. 이미 낸 학번이면 결과 화면으로
+        if not student_no.isdigit() or not 4 <= len(student_no) <= 12:
+            return fail("학번은 숫자 4~12자리로 넣어 주세요 (예시 시험은 아무 학번이나 됩니다)")
+        if common.join_sample_exam(exam, student_no, name) is None:
+            return fail("예시 시험지가 아직 없습니다. 교수 화면에서 먼저 출제해 주세요")
     student = db.row("SELECT * FROM students WHERE exam_id = ? AND student_no = ?", (exam["id"], student_no))
     if not student or student["name"].replace(" ", "") != name.replace(" ", ""):
-        return fail("명단에서 학번과 이름을 찾지 못했습니다. 감독 교수님께 말씀해 주세요")
+        return fail("명단에서 학번과 이름을 찾지 못했습니다. 감독 교수님께 말씀해 주세요"
+                    if not exam.get("is_sample") else "이 학번은 다른 이름으로 이미 응시했습니다. 다른 학번을 넣어 주세요")
     paper = db.row("SELECT * FROM papers WHERE exam_id = ? AND student_id = ?", (exam["id"], student["id"]))
     if not paper or not db.scalar("SELECT COUNT(*) FROM questions WHERE paper_id = ?", (paper["id"],)):
         return fail("아직 시험지가 준비되지 않았습니다. 잠시 후 다시 시도하세요")
@@ -133,7 +140,7 @@ async def enter(request: Request, code: str = Form(...), student_no: str = Form(
     phase = common.exam_phase(exam)
     if phase == "after":
         return fail("시험이 끝났습니다")
-    if phase == "open" and paper["status"] != "in_progress":
+    if phase == "open" and paper["status"] != "in_progress" and not exam.get("is_sample"):
         late = (datetime.now() - common.parse_dt(exam["start_at"])).total_seconds() / 60
         limit = exam["settings"]["allow_late_entry_min"]
         if limit and late > limit:
@@ -143,7 +150,9 @@ async def enter(request: Request, code: str = Form(...), student_no: str = Form(
     if paper["id"] in _active_session and paper["status"] == "in_progress":
         record(paper["id"], "multi_session", f"새 접속: {request.client.host if request.client else '?'}")
     _active_session[paper["id"]] = token
-    request.session.clear()
+    # 같은 브라우저에서 교수로 로그인해 둔 상태는 지우지 않는다 (교수가 직접 응시해 볼 때 로그아웃되던 문제)
+    for k in ("paper_id", "exam_token"):
+        request.session.pop(k, None)
     request.session.update({"paper_id": paper["id"], "exam_token": token})
     ua = request.headers.get("user-agent", "")[:160]
     record(paper["id"], "resume" if paper["status"] == "in_progress" else "enter", f"{request.client.host if request.client else ''} · {ua}")

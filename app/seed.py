@@ -79,21 +79,23 @@ def seed() -> None:
         pid = prof["id"]
 
     now = datetime.now().replace(second=0, microsecond=0)
-    start = now - timedelta(minutes=2)
-    end = now + timedelta(minutes=80)
+    # 데모 시험은 '예시 시험'으로 만든다: 모든 교수가 보고, 학생은 코드 SAMPLE 과 아무 학번으로 언제든 응시
+    start = now - timedelta(days=1)
+    end = now + timedelta(days=365)
     ts = db.now_str()
-    code = common.new_access_code()
+    code = common.SAMPLE_CODE if not db.scalar("SELECT 1 FROM exams WHERE access_code = ?", (common.SAMPLE_CODE,)) else common.new_access_code()
     exam_id = db.execute(
         """INSERT INTO exams (professor_id, title, course, description, access_code, start_at, end_at,
                duration_min, status, ai_instruction, difficulty, settings_json, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 'mixed', '{}', ?, ?)""",
         (
-            pid, "중간고사 (데모)", "인공지능개론", "3~5주차 범위. 계산기 사용 불가.", code,
+            pid, "[예시] 인공지능개론 중간고사", "인공지능개론", "3~5주차 범위. 계산기 사용 불가.", code,
             start.strftime("%Y-%m-%dT%H:%M"), end.strftime("%Y-%m-%dT%H:%M"), 60,
             "3~5주차 내용으로 내줘. 단순 암기보다 개념을 이해했는지 묻는 문제 위주로, 서술형은 실제 사례에 적용하게 해줘.",
             ts, ts,
         ),
     )
+    db.execute("UPDATE exams SET is_sample = 1 WHERE id = ?", (exam_id,))
     for sort, (qtype, count, points) in enumerate([("mcq", 4, 5), ("ox", 2, 3), ("short", 2, 5), ("essay", 1, 14)]):
         db.execute(
             "INSERT INTO blueprints (exam_id, qtype, count, points, difficulty, sort) VALUES (?, ?, ?, ?, 'mixed', ?)",
