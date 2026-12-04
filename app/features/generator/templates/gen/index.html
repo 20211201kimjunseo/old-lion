@@ -26,11 +26,15 @@
   <div class="stack">
     <div class="card">
       <div class="card-head"><h3>1. 출제 방식</h3></div>
-      <div class="grid c2">
-        <label class="mode"><input type="radio" name="mode" value="individual" {{ 'checked' if exam.gen_mode != 'pool' }}>
-          <b>학생별 개별 출제</b> <span class="chip brand">추천</span>
+      {% set cur = exam.gen_mode if job else ('abc' if exam.settings.paper_mode == 'abc' else 'individual') %}
+      <div class="grid c3">
+        <label class="mode"><input type="radio" name="mode" value="abc" {{ 'checked' if cur == 'abc' }}>
+          <b>A·B·C안 + 좌석 배치</b> <span class="chip brand">추천</span>
+          <p class="muted" style="margin:6px 0 0;font-size:13px">같은 구조·같은 난이도로 숫자와 사례만 바꾼 {{ exam.settings.version_count }}개 안을 만들고, 좌석 배치표에서 옆·앞뒤 자리에 다른 안을 줍니다. 정답표·채점기준이 {{ exam.settings.version_count }}장뿐이라 채점이 종이 시험과 같습니다. 함정 단어는 학생마다 다릅니다.<br>호출 약 {{ exam.settings.version_count + 2 }}회</p></label>
+        <label class="mode"><input type="radio" name="mode" value="individual" {{ 'checked' if cur == 'individual' }}>
+          <b>학생별 개별 출제</b>
           <p class="muted" style="margin:6px 0 0;font-size:13px">강의자료에서 핵심 개념 지도를 먼저 뽑고, 학생마다 다른 개념 묶음을 배정해 한 부씩 출제합니다. 문제 자체가 모두 달라 답 공유·AI 안경 촬영이 소용없습니다.<br>호출 약 {{ papers|length + 2 }}회 · 강의자료는 캐시로 재사용</p></label>
-        <label class="mode"><input type="radio" name="mode" value="pool" {{ 'checked' if exam.gen_mode == 'pool' }}>
+        <label class="mode"><input type="radio" name="mode" value="pool" {{ 'checked' if cur == 'pool' }}>
           <b>문항 풀 + 무작위 조합</b>
           <p class="muted" style="margin:6px 0 0;font-size:13px">유형별로 넉넉한 문항 풀을 만든 뒤 학생마다 뽑아서 보기 순서까지 섞습니다. 빠르고 저렴하지만 일부 문항은 다른 학생과 겹칠 수 있습니다.</p></label>
       </div>
@@ -64,17 +68,18 @@
         <div class="row" style="gap:6px">
           <a class="btn sm" href="/gen/{{ exam.id }}/compare">두 명 비교</a>
           <a class="btn sm" href="/gen/{{ exam.id }}/similarity">겹침 검사</a>
-          <a class="btn sm" href="/gen/{{ exam.id }}/print">인쇄</a>
+          <a class="btn sm" href="/gen/{{ exam.id }}/print">시험지 인쇄 (좌석 순)</a>
+          <a class="btn sm" href="/gen/{{ exam.id }}/print?keys=1">안별 정답표</a>
         </div>
       </div>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>학번</th><th>이름</th><th>상태</th><th class="num">문항</th><th>앞부분 개념</th><th></th></tr></thead>
+          <thead><tr><th>학번</th><th>이름</th><th>안 · 좌석</th><th>상태</th><th class="num">문항</th><th>앞부분 개념</th><th></th></tr></thead>
           <tbody id="paper-body">
           {% for p in papers %}
-            <tr><td class="mono">{{ p.student_no }}</td><td>{{ p.name }}</td><td></td><td class="num">{{ p.qcount or 0 }}</td><td></td><td></td></tr>
+            <tr><td class="mono">{{ p.student_no }}</td><td>{{ p.name }}</td><td></td><td></td><td class="num">{{ p.qcount or 0 }}</td><td></td><td></td></tr>
           {% else %}
-            <tr><td colspan="6"><div class="empty">학생 명단이 없습니다. <a href="/admin/exams/{{ exam.id }}#students">명단 추가하기</a></div></td></tr>
+            <tr><td colspan="7"><div class="empty">학생 명단이 없습니다. <a href="/admin/exams/{{ exam.id }}#students">명단 추가하기</a></div></td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -118,6 +123,7 @@ function renderPapers(list) {
   document.getElementById("paper-body").innerHTML = list.map(p => {
     const [label, cls] = STATUS[p.status] || ["없음", ""];
     return `<tr><td class="mono">${esc(p.student_no)}</td><td>${esc(p.name)}</td>
+      <td>${p.version ? `<span class="chip brand">${esc(p.version)}안</span>` : ""} <small class="muted">${p.seat_row ? `${p.seat_row}-${p.seat_col}` : ""}</small></td>
       <td><span class="chip ${cls}" title="${esc(p.gen_error)}">${label}</span></td>
       <td class="num">${p.qcount || 0}</td><td><small class="muted">${esc(p.topics || "")}</small></td>
       <td class="num">${p.id && p.qcount ? `<a class="btn sm" href="/gen/paper/${p.id}">보기</a>` : ""}</td></tr>`;
