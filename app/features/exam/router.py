@@ -205,7 +205,7 @@ async def take(request: Request):
         "watermark": {
             "lines": [
                 f"{common.fmt_dt(exam['start_at'], '%m/%d %H:%M')}~{common.fmt_dt(exam['end_at'], '%H:%M')} 시험 · {exam['course'] or exam['title']}",
-                f"{paper['student_no']} {paper['student_name']} · #{paper['trace_code']}",
+                f"{paper['student_no']} {paper['student_name']}{' · ' + paper['version'] + '안' if paper.get('version') else ''} · #{paper['trace_code']}",
             ],
             "custom": s["watermark_custom_text"],
             "opacity": s["watermark_opacity"],
