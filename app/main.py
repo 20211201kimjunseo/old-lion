@@ -31,7 +31,6 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="old-lion · AI 시대 시험 지킴이", lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY, max_age=60 * 60 * 12, same_site="lax")
-app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 
 
 def load_features() -> None:
@@ -55,6 +54,8 @@ def load_features() -> None:
 
 
 load_features()
+# 공용 /static 은 기능별 /static/<이름> 보다 뒤에 붙여야 기능 static 이 가려지지 않는다
+app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 
 
 # ---------------------------------------------------------------- 예외 → 이동
