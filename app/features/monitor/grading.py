@@ -66,6 +66,22 @@ def _norm(s: str) -> str:
 TRAP_FEEDBACK = "AI 유도 함정 보기 선택"
 
 
+def _compact(s: str) -> str:
+    return re.sub(r"\s+", "", s or "")
+
+
+def check_trap_word(q: dict, response: str) -> bool:
+    """서술형 답안에 이 학생에게만 지정된 함정 단어가 들어 있는지 (띄어쓰기 무시)"""
+    w = _compact(q.get("trap_word", ""))
+    return bool(w) and w in _compact(response)
+
+
+def flag_trap_word(paper_id: int, q: dict) -> None:
+    detail = f"{q['seq']}번 서술형에서 함정 단어 '{q['trap_word']}' 발견"
+    if not db.scalar("SELECT 1 FROM events WHERE paper_id = ? AND kind = 'ai_trap' AND detail = ?", (paper_id, detail)):
+        db.log_event(paper_id, "ai_trap", detail, 2)
+
+
 def grade_objective(q: dict, response: str) -> tuple[float, str, float] | None:
     """객관식·OX·단답형 (점수, 근거, 신뢰도). 서술형이면 None."""
     r = (response or "").strip()
@@ -103,7 +119,7 @@ def _mock_essay(q: dict, response: str) -> tuple[float, str, float]:
     hit = ", ".join(list(key & got)[:5]) or "없음"
     # 아주 잘 썼거나 거의 못 쓴 답은 확실, 중간은 애매 → 검토 큐
     confidence = 0.92 if ratio >= 0.75 or ratio <= 0.1 else round(0.45 + ratio * 0.3, 2)
-    return score, f"(데모 채점) 모범답안 핵심어 일치: {hit}", confidence
+    return score, f"(예비 채점) 모범답안 핵심어 일치: {hit}", confidence
 
 
 def _upsert(question_id: int, paper_id: int, score: float, feedback: str, by: str, confidence: float = 1.0) -> None:
@@ -149,6 +165,9 @@ async def grade_paper(paper_id: int, use_ai: bool = True) -> None:
             _upsert(q["id"], paper_id, 0.0, "무응답", "auto")
         else:
             essays.append((q, resp))
+            if check_trap_word(q, resp):
+                flag_trap_word(paper_id, q)
+    trapped = {q["id"] for q, resp in essays if check_trap_word(q, resp)}
     if essays and use_ai:
         if llm.is_live():
             body = "\n\n".join(
@@ -163,10 +182,16 @@ async def grade_paper(paper_id: int, use_ai: bool = True) -> None:
                 if g:
                     score = max(0.0, min(float(q["points"]), round(float(g["score"]) * 2) / 2))
                     crit = " / ".join(f"{c['name']} {c['earned']:g}/{c['max']:g}" for c in g.get("criteria", []))
-                    _upsert(q["id"], paper_id, score, (f"[{crit}] " if crit else "") + g["feedback"], "ai", g.get("confidence", 0.5))
+                    fb = (f"[{crit}] " if crit else "") + g["feedback"]
+                    conf = g.get("confidence", 0.5)
+                    if q["id"] in trapped:  # 점수는 그대로 두고 반드시 교수 검토로
+                        fb, conf = f"🪤 함정 단어 '{q['trap_word']}' 포함 · AI 사용 의심 — " + fb, 0.0
+                    _upsert(q["id"], paper_id, score, fb, "ai", conf)
         else:
             for q, resp in essays:
                 s, fb, conf = _mock_essay(q, resp)
+                if q["id"] in trapped:
+                    fb, conf = f"🪤 함정 단어 '{q['trap_word']}' 포함 · AI 사용 의심 — " + fb, 0.0
                 _upsert(q["id"], paper_id, s, fb, "ai", conf)
     recompute(paper_id)
 

@@ -53,8 +53,9 @@
   {% for it in g.rows %}{% set c = it.ai_confidence or 0 %}
   <div class="ans" data-id="{{ it.answer_id }}" data-score="{{ it.score|score }}" data-max="{{ it.points|score }}">
     <div>
-      <div class="who"><a href="/monitor/{{ exam.id }}/paper/{{ it.paper_id }}" target="_blank">{{ it.student_no }} {{ it.name }}</a>{% if not g.common %} · {{ it.seq }}번{% endif %}</div>
-      <div class="resp">{{ it.response or '(무응답)' }}</div>
+      <div class="who"><a href="/monitor/{{ exam.id }}/paper/{{ it.paper_id }}" target="_blank">{{ it.student_no }} {{ it.name }}</a>{% if not g.common %} · {{ it.seq }}번{% endif %}
+        {% if it.trap_hit %}<span class="chip bad">🪤 함정 단어 '{{ it.trap_word }}'</span>{% endif %}</div>
+      <div class="resp">{{ it.response_html }}</div>
       <div class="ai">🤖 {{ it.feedback }}</div>
     </div>
     <div class="side">

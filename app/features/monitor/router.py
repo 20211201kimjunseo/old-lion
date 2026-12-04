@@ -1,4 +1,4 @@
-"""팀원4 · 실시간 감독 · 채점 · 통계 · 유출 추적
+"""실시간 감독 · 채점 · 통계 · 유출 추적
 
 /monitor/{exam_id}                     실시간 감독판 (학생별 진행·위반·연결 상태, 이벤트 피드)
 /monitor/{exam_id}/paper/{paper_id}    학생 상세 (이벤트 타임라인, 답안, 점수 고치기)
@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
+from markupsafe import Markup, escape
 from pydantic import BaseModel
 
 from app import common, db, llm
@@ -32,7 +33,7 @@ EVENT_LABELS = {
     "context_menu": "우클릭", "print_attempt": "캡처·인쇄 키", "devtools_key": "개발자 도구 키",
     "watermark_tamper": "워터마크 제거 시도", "multi_session": "동시 접속", "screen_change": "화면 크기 급변",
     "submit": "제출", "auto_submit_time": "시간 종료 자동 제출", "auto_submit_violation": "위반 누적 자동 제출",
-    "ai_trap": "🪤 AI 함정 보기 선택", "grade_error": "채점 오류", "force_submit": "교수가 강제 제출", "reopen": "교수가 재응시 허용",
+    "ai_trap": "🪤 AI 함정", "grade_error": "채점 오류", "force_submit": "교수가 강제 제출", "reopen": "교수가 재응시 허용",
 }
 
 
@@ -350,6 +351,13 @@ REVIEW_BASE = """FROM answers a JOIN questions q ON q.id = a.question_id JOIN pa
                    AND a.graded_by IN ('ai', 'auto') AND a.score IS NOT NULL"""
 
 
+def highlight(text: str, word: str) -> Markup:
+    """답안 속 함정 단어를 <mark> 로 표시 (나머지는 이스케이프)"""
+    if not word:
+        return escape(text)
+    return Markup("<mark>{}</mark>".format(escape(word))).join(escape(part) for part in text.split(word))
+
+
 def review_counts(exam_id: int, threshold: float) -> dict:
     low = db.scalar(f"SELECT COUNT(*) {REVIEW_BASE} AND COALESCE(a.ai_confidence, 0) < ?", (exam_id, threshold)) or 0
     sure = db.scalar(f"SELECT COUNT(*) {REVIEW_BASE} AND a.graded_by = 'ai' AND COALESCE(a.ai_confidence, 0) >= ?", (exam_id, threshold)) or 0
@@ -366,12 +374,15 @@ async def review_page(request: Request, exam_id: int, show: str = "low", prof: d
     params = (exam_id, threshold) if show == "low" else (exam_id,)
     items = db.rows(
         f"""SELECT a.id AS answer_id, a.response, a.score, a.feedback, a.ai_confidence, a.graded_by,
-                   q.id AS question_id, q.seq, q.qtype, q.prompt, q.answer, q.rubric, q.points, q.common_key, q.trap_choice,
+                   q.id AS question_id, q.seq, q.qtype, q.prompt, q.answer, q.rubric, q.points, q.common_key, q.trap_choice, q.trap_word, q.source,
                    p.id AS paper_id, s.student_no, s.name
             {REVIEW_BASE} {cond}
             ORDER BY q.qtype = 'essay' DESC, COALESCE(q.common_key, ''), q.seq, COALESCE(a.ai_confidence, 0), s.student_no""",
         params,
     )
+    for it in items:
+        it["trap_hit"] = grading.check_trap_word(it, it["response"])
+        it["response_html"] = highlight(it["response"] or "(무응답)", it["trap_word"] if it["trap_hit"] else "")
     # 공통 문항은 common_key 로, 개별 문항은 문항 하나씩 묶는다
     groups: dict[str, dict] = {}
     for it in items:

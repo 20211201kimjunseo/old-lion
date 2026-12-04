@@ -111,7 +111,7 @@ function render() {
       <div class="bar"><i style="width:${p.total ? p.answered / p.total * 100 : 0}%"></i></div>
       <div class="meta"><span>${p.answered}/${p.total} 답함${p.status === "in_progress" ? ` · ${p.current_q + 1}번 보는 중` : ""}</span>
         <span style="color:${p.violation_count ? "var(--bad)" : "inherit"};font-weight:${p.violation_count ? 800 : 400}">위반 ${p.violation_count}</span></div>
-      ${p.ai_trap ? `<div class="lastv" style="color:var(--bad);font-weight:800">🪤 AI 함정 보기 ${p.ai_trap}문항 선택</div>` : ""}
+      ${p.ai_trap ? `<div class="lastv" style="color:var(--bad);font-weight:800">🪤 AI 함정 ${p.ai_trap}건</div>` : ""}
       ${p.last_violation_label ? `<div class="lastv">최근: ${esc(p.last_violation_label)}</div>` : ""}
       ${p.score !== null && p.score !== undefined ? `<div class="meta" style="margin-top:4px"><span>점수</span><b>${p.score} / ${p.max_score}</b></div>` : ""}
     </div>`).join("") || '<div class="empty">해당하는 학생이 없습니다</div>';
