@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ paper.student_name }} 답안{% endblock %}
+{% block head %}
+<style>
+  .tl { border-left: 2px solid var(--line); margin-left: 6px; padding-left: 16px; }
+  .tl .it { position: relative; padding: 6px 0; font-size: 13px; }
+  .tl .it::before { content: ""; position: absolute; left: -22px; top: 11px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+  .tl .it.s1::before { background: var(--warn); }
+  .tl .it.s2::before { background: var(--bad); }
+  .tl .it.s2 b { color: var(--bad); }
+  .ansq { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .resp { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; margin: 8px 0; }
+  .resp.ok { background: var(--ok-soft); }
+  .resp.no { background: var(--bad-soft); }
+</style>
+{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › <a href="/monitor/{{ exam.id }}/results">채점 결과</a> › {{ paper.student_name }}</div>
+<div class="page-head">
+  <div><h1 class="mb0">{{ paper.student_name }} <small class="muted mono">{{ paper.student_no }}</small></h1>
+    <p>#{{ paper.trace_code }} · 시작 {{ paper.started_at|dt('%H:%M:%S') }} · 제출 {{ paper.submitted_at|dt('%H:%M:%S') }} · 위반 {{ paper.violation_count }}회</p></div>
+  <div class="row">
+    {% if prev_id %}<a class="btn" href="/monitor/{{ exam.id }}/paper/{{ prev_id }}">← 이전</a>{% endif %}
+    <div class="stat" style="padding:8px 16px"><div class="label">점수</div><div class="value" style="font-size:24px">{{ paper.score|score }} / {{ paper.max_score|score }}</div></div>
+    {% if next_id %}<a class="btn" href="/monitor/{{ exam.id }}/paper/{{ next_id }}">다음 →</a>{% endif %}
+  </div>
+</div>
+<div class="grid side">
+  <form method="post" action="/monitor/{{ exam.id }}/paper/{{ paper.id }}/score" class="card">
+    <div class="card-head"><h3>답안 · 채점</h3>
+      <div class="row" style="gap:6px"><button class="btn sm" formaction="/monitor/{{ exam.id }}/paper/{{ paper.id }}/regrade">다시 자동 채점</button><button class="btn primary sm">점수 저장</button></div></div>
+    {% for q in questions %}{% set a = answers.get(q.id, {}) %}{% set sc = a.get('score') %}
+    <div class="ansq">
+      <div class="row" style="gap:6px"><b>{{ q.seq }}.</b><span class="chip">{{ QTYPE_LABELS[q.qtype] }}</span>
+        {% set gb = a.get('graded_by') %}{% if gb == 'ai' %}<span class="chip info">AI 채점</span>{% elif gb == 'professor' %}<span class="chip brand">교수 확정</span>{% elif gb == 'auto' %}<span class="chip">자동</span>{% endif %}
+        <span class="right row" style="gap:4px"><input type="number" name="score_{{ q.id }}" value="{{ sc if sc is not none else '' }}" step="0.5" min="0" max="{{ q.points }}" style="width:80px;padding:5px 8px"> / {{ q.points|score }}</span></div>
+      <p style="white-space:pre-wrap;margin:8px 0">{{ q.prompt }}</p>
+      {% if q.qtype == 'mcq' %}<ol style="margin:0 0 6px;font-size:14px">{% for c in q.choices %}<li style="{{ 'color:var(--ok);font-weight:700' if (loop.index|string) == q.answer }}">{{ c }}</li>{% endfor %}</ol>{% endif %}
+      {% set full = sc is not none and sc >= q.points %}
+      <div class="resp {{ 'ok' if full else ('no' if sc is not none and sc == 0 else '') }}">{{ a.get('response') or '(무응답)' }}{% if q.qtype == 'mcq' and a.get('response') %}번{% endif %}</div>
+      <small class="muted">정답: {{ q.answer.replace('|', ' / ') }}{% if q.rubric %} · 기준: {{ q.rubric }}{% endif %}</small>
+      <input type="text" name="feedback_{{ q.id }}" value="{{ a.get('feedback') or '' }}" placeholder="채점 근거·코멘트" style="margin-top:6px;padding:6px 10px;font-size:13px">
+    </div>
+    {% endfor %}
+    <button class="btn primary" style="margin-top:14px">점수 저장</button>
+  </form>
+  <div class="card">
+    <h3>응시 기록</h3>
+    <div class="tl">
+      {% for e in events %}<div class="it s{{ e.severity }}"><small class="muted">{{ e.created_at[11:19] }}</small> <b>{{ e.label }}</b>{% if e.detail and e.detail != e.label %}<br><small class="muted">{{ e.detail }}</small>{% endif %}</div>
+      {% else %}<p class="muted">기록 없음</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
