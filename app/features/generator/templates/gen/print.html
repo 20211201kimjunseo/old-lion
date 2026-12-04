@@ -38,7 +38,7 @@
     {% for q in p.questions %}
     <div class="q">
       <b>{{ q.seq }}.</b> <small>[{{ QTYPE_LABELS[q.qtype] }} · {{ q.points|score }}점]</small>
-      <div class="p">{{ q.prompt }}</div>
+      <div class="p">{{ q.prompt|unmark }}</div>
       {% if q.trap_hint and not keys %}<div class="hint">{{ q.trap_hint }}</div>{% endif %}
       {% if q.qtype == 'mcq' %}<ol>{% for c in q.choices %}<li>{{ c }}{% if show_answers and loop.index == q.trap_choice %} <small style="color:#c00">(함정)</small>{% endif %}</li>{% endfor %}</ol>
       {% elif q.qtype == 'ox' %}<div>( O / X )</div>

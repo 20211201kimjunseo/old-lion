@@ -9,6 +9,9 @@
 import hashlib
 import hmac
 import inspect
+import json
+import random
+import re
 import secrets
 import string
 from dataclasses import dataclass, field
@@ -18,7 +21,7 @@ from typing import Any, Callable
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
-from markupsafe import Markup
+from markupsafe import Markup, escape
 from jinja2 import ChoiceLoader, FileSystemLoader
 
 from . import config, db
@@ -243,6 +246,102 @@ def reset_sample_paper(paper_id: int, student_id: int, name: str) -> None:
                          violation_count = 0, current_q = 0, score = NULL, max_score = NULL, graded_at = NULL WHERE id = ?""",
                   (new_trace_code(), paper_id))
         c.execute("UPDATE students SET name = ? WHERE id = ?", (name, student_id))
+
+
+# ---------------------------------------------------------------- 시간 분할 표시 · 가짜 문제 프레임
+# 문제 글에서 {{4KB}} 처럼 감싼 부분은 학생 화면에서 '시간 분할'로 그린다:
+# 무작위 점 두 프레임을 번갈아 보여 주되 글자 자리 점만 매번 뒤집는다. 눈은 두 프레임을 합쳐
+# 회색 글자로 읽지만, 사진 한 장(한 프레임)에는 점 무늬만 남는다.
+MARK_RE = re.compile(r"\{\{(.+?)\}\}")
+_NUM_RE = re.compile(r"(?<![A-Za-z0-9_.{=])-?\d+(?:[.,]\d+)?(?:\s?(?:%|KB|MB|GB|TB|ms|Hz|kbps|Mbps|bit|비트|바이트|초|분|시간|개|명|번|회|배|층|칸|원|점|도|년|월|일|쪽))?(?![\d.])"
+                     r"|(?<==)-?\d+(?:\.\d+)?")
+TEMPORAL_AUTO_MAX = 3   # 자동 표시는 문항당 숫자 3곳까지
+
+
+def unmark(text: str) -> str:
+    return MARK_RE.sub(r"\1", text or "")
+
+
+def auto_mark(text: str, limit: int = TEMPORAL_AUTO_MAX) -> str:
+    """교수가 {{ }} 로 직접 지정하지 않은 문항은 숫자·단위 앞에서부터 limit 곳을 자동 지정"""
+    text = text or ""
+    if MARK_RE.search(text):
+        return text
+    n = 0
+
+    def rep(m: re.Match) -> str:
+        nonlocal n
+        if n >= limit:
+            return m.group(0)
+        n += 1
+        return "{{" + m.group(0) + "}}"
+    return _NUM_RE.sub(rep, text)
+
+
+def temporal_text(text: str, settings: dict, auto: bool = True) -> str:
+    """학생 화면에 보낼 글. 켜져 있으면 표시를 남기고(필요하면 숫자 자동 표시), 꺼져 있으면 표시를 지운다."""
+    if not settings.get("temporal_enabled", True):
+        return unmark(text)
+    return auto_mark(text) if auto and settings.get("temporal_auto", True) else (text or "")
+
+
+def camera_view(text: str, settings: dict, auto: bool = True) -> str:
+    """사진 한 장에 남는 글: 시간 분할 부분은 □ 로 가려진다 (AI 풀이 검사가 카메라를 흉내 낼 때)"""
+    return MARK_RE.sub("□", temporal_text(text, settings, auto))
+
+
+def tmark_html(text: str, settings: dict | None = None, auto: bool = True) -> Markup:
+    """교수 화면: 시간 분할 부분을 형광펜으로 표시"""
+    t = temporal_text(text, settings, auto) if settings is not None else (text or "")
+    out, last = [], 0
+    for m in MARK_RE.finditer(t):
+        out.append(escape(t[last:m.start()]))
+        out.append(Markup('<mark class="tmark" title="시간 분할 표시: 사진 한 장에는 찍히지 않습니다">') + escape(m.group(1)) + Markup("</mark>"))
+        last = m.end()
+    out.append(escape(t[last:]))
+    return Markup("").join(out)
+
+
+templates.env.filters["unmark"] = unmark
+templates.env.filters["tmark"] = tmark_html
+
+# 가짜 문제 프레임: 함정 보기가 있는 객관식 몇 문항에, 다른 문항을 '가짜 문제'로 한 프레임씩 번쩍 띄운다.
+# 사람 눈엔 거의 안 보이지만 그 순간 찍힌 사진에는 가짜 문제가 담긴다. 가짜 문제의 정답 번호를
+# 진짜 문항의 함정 보기 번호에 맞춰 두어, AI 답을 옮긴 학생은 함정 보기를 고르게 된다.
+GHOST_FILLERS = ["위 보기 모두 해당하지 않는다", "주어진 조건만으로는 정할 수 없다", "둘 이상이 정답이다"]
+
+
+def ghost_ids(paper_id: int, questions: list[dict], settings: dict) -> list[int]:
+    if not settings.get("ghost_enabled", True):
+        return []
+    cands = [q for q in questions if q["qtype"] == "mcq" and q.get("trap_choice")]
+    rng = random.Random(f"ghost-{paper_id}")
+    return [q["id"] for q in rng.sample(cands, min(int(settings.get("ghost_count", 2) or 0), len(cands)))]
+
+
+def ghost_cards(paper_id: int, exam_id: int, questions: list[dict], settings: dict) -> dict[int, dict]:
+    ids = ghost_ids(paper_id, questions, settings)
+    if not ids:
+        return {}
+    pool = db.rows("""SELECT q.prompt, q.choices_json, q.answer, q.trap_choice FROM questions q JOIN papers p ON p.id = q.paper_id
+                      WHERE p.exam_id = ? AND q.qtype = 'mcq'""", (exam_id,))
+    rng = random.Random(f"ghost-src-{paper_id}")
+    out: dict[int, dict] = {}
+    for q in (q for q in questions if q["id"] in ids):
+        src = [g for g in pool if unmark(g["prompt"]) != unmark(q["prompt"]) and str(g["answer"]).isdigit()]
+        if not src:
+            continue
+        g = rng.choice(src)
+        ch = [unmark(c) for c in json.loads(g["choices_json"] or "[]")]
+        a = int(g["answer"])
+        if not 1 <= a <= len(ch):
+            continue
+        wrong = [c for i, c in enumerate(ch, 1) if i != a and i != g["trap_choice"]]
+        n, t = len(q["choices"]), int(q["trap_choice"])
+        wrong = (wrong + [f for f in GHOST_FILLERS if f not in wrong])[: n - 1]
+        wrong.insert(t - 1, ch[a - 1])   # 가짜 문제의 정답이 진짜 문항의 함정 보기 자리에 오게
+        out[q["id"]] = {"prompt": unmark(g["prompt"]), "choices": wrong}
+    return out
 
 
 def current_paper_id(request: Request) -> int | None:

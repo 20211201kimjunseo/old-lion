@@ -70,6 +70,14 @@
   .qfoot { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
   .flag-btn.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-ink); }
   .counter { font-size: 12px; color: var(--muted); text-align: right; margin-top: 4px; }
+  /* 가짜 문제 프레임: 평소엔 숨어 있다가 한 프레임만 보인다 */
+  .ghost { position: absolute; inset: 0; background: #fff; border-radius: var(--radius); padding: 28px 30px; z-index: 5; visibility: hidden; pointer-events: none; }
+  .ghost.on { visibility: visible; }
+  .tt-canvas { display: inline-block; }
+  /* 시연 막대 (예시 시험에서만) */
+  .demo-bar { position: fixed; left: 16px; bottom: 52px; z-index: 8200; display: flex; gap: 6px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px 8px; box-shadow: 0 6px 24px #0f172a1f; font-size: 13px; }
+  .demo-bar b { padding: 0 4px; color: var(--muted); font-weight: 600; }
+  .demo-bar button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
   /* AI 기기 경고 띠 */
   .ai-band { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8100; background: #1b2340f0; color: #ffd4a8; font-size: 13px; font-weight: 600; padding: 9px 20px; text-align: center; letter-spacing: -.01em; pointer-events: none; }
   /* 창을 벗어나면 문제를 흐리게 */
@@ -134,6 +142,7 @@
 {% block scripts %}
 <script src="/static/exam/watermark.js"></script>
 <script src="/static/exam/proctor.js"></script>
+<script src="/static/exam/temporal.js"></script>
 <script>
 const CFG = {{ config|tojson }};
 const S = CFG.settings, Q = CFG.questions, A = CFG.answers;
@@ -149,11 +158,23 @@ const startedAt = Date.now();
 function ans(qid) { return A[qid] || (A[qid] = { response: "", flagged: false }); }
 
 // ---------------------------------------------------------------- 화면 그리기
+// 이중 중괄호로 감싼 부분은 시간 분할 표시 자리 (Temporal.mount 가 캔버스로 바꾼다)
+function rich(text) {
+  return String(text ?? "").split(/\{\{(.+?)\}\}/).map((part, k) => k % 2 ? `<span class="tt" data-t="${esc(part)}"></span>` : esc(part)).join("");
+}
+function ghostLayer(q) {
+  if (!q.ghost) return "";
+  return `<div class="ghost" aria-hidden="true">
+    <div class="qhead"><span class="num">${q.seq}.</span><span class="chip">${LABEL[q.qtype]}</span><span class="chip">${q.points}점</span></div>
+    <div class="qtext">${CFG.guard ? esc(CFG.guard) + " " : ""}${esc(q.ghost.prompt)}</div>
+    ${q.ghost.choices.map((c, k) => `<div class="opt"><span class="mark">${k + 1}</span><span>${esc(c)}</span></div>`).join("")}
+  </div>`;
+}
 function renderQuestion(q, i) {
   const a = ans(q.id);
   let body = "";
   if (q.qtype === "mcq") {
-    body = q.choices.map((c, k) => `<div class="opt ${a.response === String(k + 1) ? "sel" : ""}" data-v="${k + 1}"><span class="mark">${k + 1}</span><span>${esc(c)}</span></div>`).join("");
+    body = q.choices.map((c, k) => `<div class="opt ${a.response === String(k + 1) ? "sel" : ""}" data-v="${k + 1}"><span class="mark">${k + 1}</span><span>${rich(c)}</span></div>`).join("");
   } else if (q.qtype === "ox") {
     body = `<div class="ox-row">${["O", "X"].map(v => `<div class="opt ${a.response === v ? "sel" : ""}" data-v="${v}">${v}</div>`).join("")}</div>`;
   } else if (q.qtype === "short") {
@@ -163,7 +184,8 @@ function renderQuestion(q, i) {
   }
   return `<div class="qcard" data-i="${i}" data-qid="${q.id}">
     <div class="qhead"><span class="num">${q.seq}.</span><span class="chip">${LABEL[q.qtype]}</span><span class="chip">${q.points}점</span></div>
-    <div class="qtext">${CFG.guard ? esc(CFG.guard) + " " : ""}${esc(q.prompt)}</div>
+    ${ghostLayer(q)}
+    <div class="qtext">${CFG.guard ? esc(CFG.guard) + " " : ""}${rich(q.prompt)}</div>
     ${q.hint ? `<div class="ai-hint" aria-hidden="true">${esc(q.hint)}</div>` : ""}
     ${body}
     <div class="qfoot">
@@ -177,6 +199,7 @@ function renderQuestion(q, i) {
 function render() {
   const area = document.getElementById("qarea");
   area.innerHTML = ONE ? renderQuestion(Q[cur], cur) : Q.map(renderQuestion).join("");
+  Temporal.mount(area);
   const ta = area.querySelector(".txt");
   if (ONE && ta) setTimeout(() => ta.focus(), 30);
   renderNav();
@@ -328,6 +351,18 @@ Proctor.init({
   },
 });
 render();
+if (CFG.demo) {
+  const bar = document.createElement("div");
+  bar.className = "demo-bar";
+  bar.innerHTML = `<b>시연</b><button class="btn sm on" data-m="live">실제 화면</button><button class="btn sm" data-m="eye">사람 눈</button><button class="btn sm" data-m="camera">카메라 한 장</button><button class="btn sm" data-m="ghost">가짜 문제 순간</button>`;
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-m]"); if (!b) return;
+    bar.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    Temporal.show(b.dataset.m);
+    if (b.dataset.m === "ghost" && !document.querySelector(".ghost")) toast("이 문항에는 가짜 문제 프레임이 없습니다. 다른 문항으로 가 보세요.");
+  });
+  document.body.appendChild(bar);
+}
 setInterval(tick, 500); tick();
 setInterval(heartbeat, 10000);
 window.addEventListener("beforeunload", (e) => { if (!finished) { flushAll(); e.preventDefault(); e.returnValue = ""; } });

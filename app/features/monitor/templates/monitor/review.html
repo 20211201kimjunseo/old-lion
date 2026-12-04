@@ -62,7 +62,7 @@
     <h3 class="mb0"><span class="chip {{ 'brand' if g.kind == 'version' else 'info' if g.kind == 'common' else '' }}" style="font-size:13px">{{ g.label }}</span>
       <span class="chip">{{ QTYPE_LABELS[g.qtype] }}</span> <span class="chip">{{ g.points|score }}점</span> {{ g.rows|length }}명</h3>
   </div>
-  <div style="margin-top:10px;font-size:15.5px;line-height:1.7;white-space:pre-wrap">{{ g.prompt }}</div>
+  <div style="margin-top:10px;font-size:15.5px;line-height:1.7;white-space:pre-wrap">{{ g.prompt|unmark }}</div>
   <div class="key"><div><b>{{ '모범답안' if g.qtype == 'essay' else '정답' }}</b>{{ g.answer|replace('|', ' / ') }}</div><div><b>채점 기준</b>{{ g.rubric or '모범답안과의 일치 정도' }}{% if g.source %}<br><small class="muted">출처: {{ g.source }}</small>{% endif %}</div></div>
   {% if g.terms %}<div class="terms">핵심어 표시: {% for t in g.terms %}<mark>{{ t }}</mark>{% endfor %} <small>(읽기 돕기용, 점수에는 반영하지 않음)</small></div>{% endif %}
   {% for it in g.rows %}{% set c = it.ai_confidence or 0 %}

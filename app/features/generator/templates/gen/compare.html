@@ -15,8 +15,8 @@
   <button class="btn">비교</button>
 </form>
 <div class="grid c2 cmp">
-  <div class="card"><h3>{{ left.student_name }} <small class="muted">#{{ left.trace_code }}</small></h3>{% for q in lq %}{{ question(q, False) }}{% endfor %}</div>
-  <div class="card"><h3>{{ right.student_name }} <small class="muted">#{{ right.trace_code }}</small></h3>{% for q in rq %}{{ question(q, False) }}{% endfor %}</div>
+  <div class="card"><h3>{{ left.student_name }} <small class="muted">#{{ left.trace_code }}</small></h3>{% for q in lq %}{{ question(q, False, exam.settings) }}{% endfor %}</div>
+  <div class="card"><h3>{{ right.student_name }} <small class="muted">#{{ right.trace_code }}</small></h3>{% for q in rq %}{{ question(q, False, exam.settings) }}{% endfor %}</div>
 </div>
 {% endif %}
 {% endblock %}

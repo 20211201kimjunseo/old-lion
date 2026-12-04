@@ -38,7 +38,7 @@
 <div class="stack">
 {% for q in questions %}
   <div class="card qcard" id="q{{ q.seq }}" data-qid="{{ q.id }}">
-    {{ question(q) }}
+    {{ question(q, True, exam.settings) }}
     {% if not locked %}
     <div class="tools">
       <button class="btn sm" data-act="edit">직접 고치기</button>
@@ -46,7 +46,8 @@
       <input type="text" class="reason" placeholder="(선택) 요청: 더 어렵게, 계산 문제로 …" style="width:280px;padding:5px 9px;font-size:13px"{% if q.ai_check == 'solved' %} value="AI 가 강의자료 없이도 맞힘. 이 강의자료에만 나오는 예시·수치·사례에 기대는 문제로"{% endif %}>
     </div>
     <form class="edit" method="post" action="/gen/question/{{ q.id }}/edit">
-      <label class="field"><span>문제</span><textarea name="prompt" required>{{ q.prompt }}</textarea></label>
+      <label class="field"><span>문제</span><textarea name="prompt" required>{{ q.prompt }}</textarea>
+        <span class="hint">{{ '{{' }}4KB{{ '}}' }} 처럼 감싼 부분은 학생 화면에서 시간 분할로 그려져 사진 한 장에 찍히지 않습니다 (문항당 2~3곳 권장). 감싼 곳이 없으면 숫자 3곳이 자동 지정됩니다.</span></label>
       {% if q.qtype == 'mcq' %}<label class="field"><span>보기 (한 줄에 하나)</span><textarea name="choices">{{ q.choices|join('\n') }}</textarea></label>{% endif %}
       <div class="grid c2">
         <label class="field"><span>정답 {% if q.qtype == 'mcq' %}(보기 번호){% elif q.qtype == 'ox' %}(O/X){% elif q.qtype == 'short' %}(동의어는 | 로){% else %}(모범답안){% endif %}</span><input type="text" name="answer" value="{{ q.answer }}"></label>

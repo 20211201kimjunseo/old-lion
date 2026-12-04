@@ -34,7 +34,7 @@
       <div class="row" style="gap:6px"><b>{{ q.seq }}.</b><span class="chip">{{ QTYPE_LABELS[q.qtype] }}</span>
         {% set gb = a.get('graded_by') %}{% if gb == 'ai' %}<span class="chip info">AI 채점</span>{% elif gb == 'professor' %}<span class="chip brand">교수 확정</span>{% elif gb == 'auto' %}<span class="chip">자동</span>{% endif %}
         <span class="right row" style="gap:4px"><input type="number" name="score_{{ q.id }}" value="{{ sc if sc is not none else '' }}" step="0.5" min="0" max="{{ q.points }}" style="width:80px;padding:5px 8px"> / {{ q.points|score }}</span></div>
-      <p style="white-space:pre-wrap;margin:8px 0">{{ q.prompt }}</p>
+      <p style="white-space:pre-wrap;margin:8px 0">{{ q.prompt|unmark }}</p>
       {% if q.qtype == 'mcq' %}<ol style="margin:0 0 6px;font-size:14px">{% for c in q.choices %}<li style="{{ 'color:var(--ok);font-weight:700' if (loop.index|string) == q.answer }}{{ 'color:var(--bad)' if loop.index == q.trap_choice }}">{{ c }}{% if loop.index == q.trap_choice %} <small>🪤 함정 보기</small>{% endif %}</li>{% endfor %}</ol>{% endif %}
       {% set full = sc is not none and sc >= q.points %}
       <div class="resp {{ 'ok' if full else ('no' if sc is not none and sc == 0 else '') }}">{{ a.get('response') or '(무응답)' }}{% if q.qtype == 'mcq' and a.get('response') %}번{% endif %}</div>

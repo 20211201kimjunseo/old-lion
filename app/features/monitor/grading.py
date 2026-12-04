@@ -175,7 +175,7 @@ async def grade_paper(paper_id: int, use_ai: bool = True) -> None:
     if essays and use_ai:
         if llm.is_live():
             body = "\n\n".join(
-                f"<문항 seq=\"{q['seq']}\" 배점=\"{q['points']:g}\">\n문제: {q['prompt']}\n모범답안: {q['answer']}\n채점 기준: {q['rubric'] or '(없음: 모범답안과의 일치 정도)'}\n<학생답안>\n{resp}\n</학생답안>\n</문항>"
+                f"<문항 seq=\"{q['seq']}\" 배점=\"{q['points']:g}\">\n문제: {common.unmark(q['prompt'])}\n모범답안: {q['answer']}\n채점 기준: {q['rubric'] or '(없음: 모범답안과의 일치 정도)'}\n<학생답안>\n{resp}\n</학생답안>\n</문항>"
                 for q, resp in essays
             )
             data = await llm.complete_json(system=GRADER_SYSTEM, user=f"다음 서술형 답안들을 채점하세요.\n\n{body}",

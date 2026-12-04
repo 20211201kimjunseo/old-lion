@@ -1,5 +1,5 @@
 {# 문항 하나 보여주기 (정답 표시 선택) #}
-{% macro question(q, show_answer=True) %}
+{% macro question(q, show_answer=True, st=None) %}
 <div class="qv">
   <div class="row" style="gap:6px;margin-bottom:6px">
     <b>{{ q.seq }}.</b>
@@ -14,10 +14,10 @@
     {% elif q.ai_check == 'failed' %}<span class="chip ok" title="강의자료 없이는 AI 가 틀렸습니다">AI가 못 맞힘</span>
     {% elif q.ai_check == 'refused' %}<span class="chip" title="AI 가 답을 거절했습니다">AI 거절</span>{% endif %}
   </div>
-  <div class="qv-prompt">{{ q.prompt }}</div>
+  <div class="qv-prompt">{{ q.prompt|tmark(st) }}</div>
   {% if q.qtype == 'mcq' %}
   <ol class="qv-choices">
-    {% for c in q.choices %}<li class="{{ 'correct' if show_answer and (loop.index|string) == q.answer }} {{ 'trap' if show_answer and loop.index == q.trap_choice }}">{{ c }}{% if show_answer and loop.index == q.trap_choice %} <small>← 함정 보기</small>{% endif %}</li>{% endfor %}
+    {% for c in q.choices %}<li class="{{ 'correct' if show_answer and (loop.index|string) == q.answer }} {{ 'trap' if show_answer and loop.index == q.trap_choice }}">{{ c|tmark(st, False) }}{% if show_answer and loop.index == q.trap_choice %} <small>← 함정 보기</small>{% endif %}</li>{% endfor %}
   </ol>
   {% if q.source %}<div class="q-src">출처: {{ q.source }}</div>{% endif %}
   {% if q.trap_hint and show_answer %}<div class="trap-hint">화면에 흐리게 깔리는 AI 유도 문구: “{{ q.trap_hint }}”</div>{% endif %}
@@ -37,6 +37,7 @@
 {% macro styles() %}
 <style>
   .qv-prompt { white-space: pre-wrap; font-size: 15px; }
+  mark.tmark { background: #fff3b0; border-bottom: 2px dotted #c99a00; padding: 0 2px; border-radius: 2px; color: inherit; }
   .qv-choices { margin: 8px 0 0; padding-left: 0; list-style: none; counter-reset: c; }
   .qv-choices li { counter-increment: c; padding: 5px 10px; border-radius: 8px; margin: 3px 0; }
   .qv-choices li::before { content: counter(c, decimal) ". "; font-weight: 700; color: var(--muted); }

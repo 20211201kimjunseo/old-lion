@@ -586,7 +586,9 @@ def _is_correct(q: dict, got: str) -> bool:
 
 
 async def ai_solve_check(exam_id: int) -> dict:
-    """응시 전 시험지의 객관식·OX·단답 문항을 자료 없이 AI 에게 풀려 본다. 같은 문항(본문+보기)은 한 번만."""
+    """응시 전 시험지의 객관식·OX·단답 문항을 자료 없이 AI 에게 풀려 본다. 같은 문항(본문+보기)은 한 번만.
+    카메라 사진 한 장을 흉내 내므로 시간 분할 표시 부분은 □ 로 가린 채 묻는다."""
+    settings = db.get_exam(exam_id)["settings"]
     rows = db.rows("""SELECT q.* FROM questions q JOIN papers p ON p.id = q.paper_id
                       WHERE p.exam_id = ? AND q.qtype IN ('mcq', 'ox', 'short')""", (exam_id,))
     groups: dict[tuple, list[dict]] = {}
@@ -599,9 +601,9 @@ async def ai_solve_check(exam_id: int) -> dict:
     async def one(q: dict) -> str:
         if not llm.is_live():
             return "failed"
-        text = q["prompt"]
+        text = common.camera_view(q["prompt"], settings)
         if q["qtype"] == "mcq":
-            choices = json.loads(q["choices_json"] or "[]")
+            choices = [common.camera_view(c, settings, auto=False) for c in json.loads(q["choices_json"] or "[]")]
             text += "\n" + "\n".join(f"{i}. {c}" for i, c in enumerate(choices, 1))
         async with sem:
             try:

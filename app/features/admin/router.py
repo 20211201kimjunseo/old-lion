@@ -32,7 +32,7 @@ PRESETS = {
 
 # 설정 폼에서 받는 체크박스/숫자 키
 BOOL_SETTINGS = [
-    "watermark_enabled", "watermark_moving", "ai_notice_enabled", "ai_guard_enabled", "require_fullscreen",
+    "watermark_enabled", "watermark_moving", "ai_notice_enabled", "ai_guard_enabled", "temporal_enabled", "temporal_auto", "ghost_enabled", "require_fullscreen",
     "block_copy_paste", "one_question_at_a_time", "shuffle_choices", "show_score_after_submit",
     "ai_trap_enabled", "ai_trap_words", "ai_trap_warn_students", "essay_common",
 ]
@@ -546,6 +546,7 @@ async def save_settings(request: Request, exam_id: int, prof: dict = Depends(req
     s["max_violations"] = max(0, min(50, int(form.get("max_violations", 5) or 0)))
     s["allow_late_entry_min"] = max(0, min(600, int(form.get("allow_late_entry_min", 10) or 0)))
     s["ai_trap_count"] = max(0, min(10, int(form.get("ai_trap_count", 2) or 0)))
+    s["ghost_count"] = max(0, min(10, int(form.get("ghost_count", 2) or 0)))
     s["paper_mode"] = "abc" if form.get("paper_mode", s.get("paper_mode")) == "abc" else "individual"
     s["version_count"] = max(2, min(4, int(form.get("version_count", s.get("version_count", 3)) or 3)))
     s["grading_mode"] = "assist" if form.get("grading_mode", s.get("grading_mode")) == "assist" else "manual"

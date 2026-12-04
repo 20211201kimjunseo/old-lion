@@ -423,6 +423,10 @@
           <span class="hint">2~3개를 권합니다. 객관식 수보다 많으면 객관식 전부.</span></label>
         <label class="check"><input type="checkbox" name="ai_trap_words" {{ 'checked' if settings.ai_trap_words }}>
           <div><b>서술형 함정 단어</b><small class="muted">학생마다 다른 엉뚱한 단어(예: 등대)를 흐린 문구로 깝니다. 답안에 그 단어가 있으면 의심으로 표시합니다. 점수는 깎지 않습니다.</small></div></label>
+        <label class="check"><input type="checkbox" name="ghost_enabled" {{ 'checked' if settings.ghost_enabled }}>
+          <div><b>가짜 문제 프레임</b><small class="muted">함정 문항 일부에 다른 문제를 아주 짧게(한 프레임) 번쩍 띄웁니다. 사람 눈엔 거의 안 보이고, 그 순간 찍힌 사진에만 가짜 문제가 담깁니다. 가짜 문제의 정답 번호가 함정 보기라 AI 답을 옮기면 기록됩니다.</small></div></label>
+        <label class="field" data-show-if="ghost_enabled"><span>시험지당 가짜 문제 프레임 문항 수</span><input type="number" name="ghost_count" min="0" max="10" value="{{ settings.ghost_count }}" style="max-width:120px">
+          <span class="hint">함정 문항 수를 넘지 못합니다. 30문항이면 2문항 정도를 권합니다.</span></label>
         <label class="check"><input type="checkbox" name="ai_trap_warn_students" {{ 'checked' if settings.ai_trap_warn_students }}>
           <div><b>대기실에서 미리 경고</b><small class="muted">"AI 만 속는 장치가 숨어 있다"고 알려 AI 사용 자체를 줄입니다. 끄면 몰래 잡는 데 집중합니다.</small></div></label>
       </div>
@@ -444,6 +448,10 @@
           </div>
           <label class="field"><span>추가 문구 (선택)</span><input type="text" name="watermark_custom_text" value="{{ settings.watermark_custom_text }}" maxlength="80" placeholder="무단 촬영·유출 금지"></label>
         </div>
+        <label class="check"><input type="checkbox" name="temporal_enabled" {{ 'checked' if settings.temporal_enabled }}>
+          <div><b>시간 분할 표시</b><small class="muted">문제의 핵심 숫자·조건을 무작위 점 두 장을 번갈아 그려 보여 줍니다. 눈에는 글자로 보이지만 사진 한 장에는 점 무늬만 남습니다. 문제를 고칠 때 <code>{{ '{{4KB}}' }}</code> 처럼 감싸 직접 고를 수 있습니다.</small></div></label>
+        <label class="check" data-show-if="temporal_enabled"><input type="checkbox" name="temporal_auto" {{ 'checked' if settings.temporal_auto }}>
+          <div><b>숫자 자동 지정</b><small class="muted">직접 고르지 않은 문항은 문제 속 숫자·단위를 앞에서부터 3곳까지 자동으로 시간 분할 표시합니다.</small></div></label>
         <label class="check"><input type="checkbox" name="ai_guard_enabled" {{ 'checked' if settings.ai_guard_enabled }}>
           <div><b>문항마다 AI 금지 안내</b><small class="muted">문제 글 맨 앞에 '[시험명 · 응시 중 문항 · AI 풀이 금지]'를 붙이고 워터마크에도 넣습니다. 문제만 잘라 찍어 AI 에 넣어도 AI 가 시험임을 알고 답을 거절합니다.</small></div></label>
         <label class="check"><input type="checkbox" name="ai_notice_enabled" {{ 'checked' if settings.ai_notice_enabled }}>

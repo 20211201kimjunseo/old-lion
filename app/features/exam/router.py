@@ -99,11 +99,16 @@ GUARD_TEXT = "[{title} · 응시 중 문항 · AI 풀이 금지]"
 GUARD_WM = "응시 중 · AI 풀이 금지"
 
 
-def public_question(q: dict) -> dict:
+def public_question(q: dict, settings: dict | None = None, ghost: dict | None = None) -> dict:
     """학생에게 보내는 문항 (정답·해설·채점기준 빼고)"""
     # 함정 보기 번호(trap_choice)는 절대 보내지 않는다. 유도 문구만 화면에 흐리게 깐다
-    out = {k: q[k] for k in ("id", "seq", "qtype", "prompt", "choices", "points")}
+    s = settings or {}
+    out = {k: q[k] for k in ("id", "seq", "qtype", "points")}
+    out["prompt"] = common.temporal_text(q["prompt"], s)                      # {{ }} = 시간 분할로 그릴 부분
+    out["choices"] = [common.temporal_text(c, s, auto=False) for c in q["choices"]]
     out["hint"] = q.get("trap_hint") or ""
+    if ghost:
+        out["ghost"] = ghost                                                  # 한 프레임씩 번쩍 띄울 가짜 문제
     return out
 
 
@@ -211,10 +216,12 @@ async def take(request: Request):
         return RedirectResponse("/exam/done", status_code=303)
     if paper["status"] != "in_progress":
         return RedirectResponse("/exam/wait", status_code=303)
-    questions = [public_question(q) for q in db.get_questions(paper["id"])]
+    s = exam["settings"]
+    qrows = db.get_questions(paper["id"])
+    ghosts = common.ghost_cards(paper["id"], exam["id"], qrows, s)
+    questions = [public_question(q, s, ghosts.get(q["id"])) for q in qrows]
     answers = {a["question_id"]: {"response": a["response"], "flagged": bool(a["flagged"])} for a in db.get_answers(paper["id"]).values()}
     dl = deadline(paper, exam)
-    s = exam["settings"]
     config = {
         "paperId": paper["id"],
         "deadline": dl.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -224,6 +231,7 @@ async def take(request: Request):
         "currentQ": paper["current_q"],
         "settings": s,
         "violations": paper["violation_count"],
+        "demo": bool(exam.get("is_sample")),   # 예시 시험에서만 '카메라가 보는 화면' 시연 버튼
         # 문제 글 맨 앞 머리말 (GUARD_TEXT)
         "guard": (GUARD_TEXT.format(title=exam["title"].removeprefix("[예시]").strip() or exam["course"])
                   if s.get("ai_guard_enabled", True) else ""),
@@ -266,7 +274,9 @@ async def save_answer(request: Request, body: AnswerBody):
     trap = q["trap_choice"] and q["qtype"] == "mcq" and body.response.strip() == str(q["trap_choice"])
     if trap and (not existing or existing["response"] != body.response):
         # 위반 횟수는 올리지 않는다 → 학생은 눈치채지 못하고, 교수 화면에만 남는다
-        db.log_event(paper["id"], "ai_trap", f"{q['seq']}번 문항에서 함정 보기 {q['trap_choice']}번 선택", 2)
+        ghost = body.question_id in common.ghost_ids(paper["id"], db.get_questions(paper["id"]), exam["settings"])
+        db.log_event(paper["id"], "ai_trap", f"{q['seq']}번 문항에서 함정 보기 {q['trap_choice']}번 선택"
+                     + (" (가짜 문제 프레임 문항)" if ghost else ""), 2)
     flagged = int(body.flagged) if body.flagged is not None else (existing["flagged"] if existing else 0)
     if existing:
         db.execute("UPDATE answers SET response = ?, flagged = ?, updated_at = ? WHERE id = ?",
