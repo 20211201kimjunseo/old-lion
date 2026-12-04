@@ -1,0 +1,41 @@
+{# 문항 하나 보여주기 (정답 표시 선택) #}
+{% macro question(q, show_answer=True) %}
+<div class="qv">
+  <div class="row" style="gap:6px;margin-bottom:6px">
+    <b>{{ q.seq }}.</b>
+    <span class="chip">{{ QTYPE_LABELS[q.qtype] }}</span>
+    <span class="chip">{{ q.points|score }}점</span>
+    {% if q.difficulty %}<span class="chip {{ {'easy':'ok','medium':'info','hard':'bad'}.get(q.difficulty, '') }}">{{ DIFFICULTY_LABELS.get(q.difficulty, q.difficulty) }}</span>{% endif %}
+    {% if q.topic %}<small class="muted">· {{ q.topic }}</small>{% endif %}
+  </div>
+  <div class="qv-prompt">{{ q.prompt }}</div>
+  {% if q.qtype == 'mcq' %}
+  <ol class="qv-choices">
+    {% for c in q.choices %}<li class="{{ 'correct' if show_answer and (loop.index|string) == q.answer }}">{{ c }}</li>{% endfor %}
+  </ol>
+  {% elif q.qtype == 'ox' %}
+  <div class="row" style="gap:8px;margin-top:6px"><span class="ox {{ 'correct' if show_answer and q.answer == 'O' }}">O</span><span class="ox {{ 'correct' if show_answer and q.answer == 'X' }}">X</span></div>
+  {% endif %}
+  {% if show_answer %}
+  <div class="qv-answer">
+    {% if q.qtype in ('short',) %}<div><b>정답</b> {{ q.answer.replace('|', ' / ') }}</div>{% endif %}
+    {% if q.qtype == 'essay' %}<div><b>모범답안</b> {{ q.answer }}</div>{% if q.rubric %}<div><b>채점 기준</b> {{ q.rubric }}</div>{% endif %}{% endif %}
+    {% if q.explanation %}<div class="muted"><b>해설</b> {{ q.explanation }}</div>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro styles() %}
+<style>
+  .qv-prompt { white-space: pre-wrap; font-size: 15px; }
+  .qv-choices { margin: 8px 0 0; padding-left: 0; list-style: none; counter-reset: c; }
+  .qv-choices li { counter-increment: c; padding: 5px 10px; border-radius: 8px; margin: 3px 0; }
+  .qv-choices li::before { content: counter(c, decimal) ". "; font-weight: 700; color: var(--muted); }
+  .qv-choices li.correct { background: var(--ok-soft); color: #0b6b36; font-weight: 650; }
+  .ox { width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-weight: 800; }
+  .ox.correct { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+  .qv-answer { margin-top: 10px; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; font-size: 14px; }
+  .qv-answer > div + div { margin-top: 4px; }
+</style>
+{% endmacro %}
