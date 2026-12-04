@@ -76,14 +76,14 @@ def checklist(exam: dict, s: dict) -> list[dict]:
 # ------------------------------------------------------------------ 목록
 @router.get("")
 async def dashboard(request: Request, prof: dict = Depends(require_professor)):
-    exams = db.rows("SELECT * FROM exams WHERE professor_id = ? ORDER BY start_at DESC", (prof["id"],))
+    exams = db.rows("SELECT * FROM exams WHERE professor_id = ? OR is_sample = 1 ORDER BY is_sample DESC, start_at DESC", (prof["id"],))
     for e in exams:
         e["summary"] = exam_summary(e)
     totals = {
-        "exams": len(exams),
-        "open": sum(1 for e in exams if e["summary"]["phase"] == "open"),
-        "upcoming": sum(1 for e in exams if e["summary"]["phase"] == "before"),
-        "students": sum(e["summary"]["students"] for e in exams),
+        "exams": sum(1 for e in exams if not e["is_sample"]),
+        "open": sum(1 for e in exams if e["summary"]["phase"] == "open" and not e["is_sample"]),
+        "upcoming": sum(1 for e in exams if e["summary"]["phase"] == "before" and not e["is_sample"]),
+        "students": sum(e["summary"]["students"] for e in exams if not e["is_sample"]),
     }
     return render(request, "admin/dashboard.html", exams=exams, totals=totals)
 
@@ -552,7 +552,7 @@ async def save_settings(request: Request, exam_id: int, prof: dict = Depends(req
     s["review_confidence"] = round(max(0.5, min(0.95, float(form.get("review_confidence", 0.8) or 0.8))), 2)
     db.execute("UPDATE exams SET settings_json = ?, updated_at = ? WHERE id = ?",
                (json.dumps(s, ensure_ascii=False), db.now_str(), exam_id))
-    flash(request, "워터마크·감독·함정·채점 설정을 저장했습니다")
+    flash(request, "설정을 저장했습니다")
     return go(f"/admin/exams/{exam_id}#security")
 
 
@@ -584,7 +584,7 @@ async def duplicate_exam(request: Request, exam_id: int, with_students: str = Fo
         """INSERT INTO exams (professor_id, title, course, description, access_code, start_at, end_at, duration_min,
                status, ai_instruction, difficulty, language, gen_mode, settings_json, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)""",
-        (prof["id"], exam["title"] + " (복사본)", exam["course"], exam["description"], common.new_access_code(),
+        (prof["id"], exam["title"].replace("[예시] ", "") + " (복사본)", exam["course"], exam["description"], common.new_access_code(),
          exam["start_at"], exam["end_at"], exam["duration_min"], exam["ai_instruction"], exam["difficulty"],
          exam["language"], exam["gen_mode"], exam["settings_json"], ts, ts),
     )
@@ -603,6 +603,9 @@ async def duplicate_exam(request: Request, exam_id: int, with_students: str = Fo
 @router.post("/exams/{exam_id}/delete")
 async def delete_exam(request: Request, exam_id: int, prof: dict = Depends(require_professor)):
     exam = require_exam_owner(exam_id, prof)
+    if exam.get("is_sample"):
+        flash(request, "예시 시험은 모든 교수가 함께 쓰는 시험이라 지울 수 없습니다. '내 시험으로 복사'를 써 주세요", "bad")
+        return go(f"/admin/exams/{exam_id}")
     db.execute("DELETE FROM exams WHERE id = ?", (exam_id,))
     await common.emit("exam_deleted", exam_id=exam_id)
     flash(request, f"'{exam['title']}' 시험을 삭제했습니다")
