@@ -317,8 +317,11 @@ def ghost_ids(paper_id: int, questions: list[dict], settings: dict) -> list[int]
     cands = [q for q in questions if q["qtype"] == "mcq" and q.get("trap_choice")]
     if settings.get("ghost_seqs"):   # 문항 번호를 직접 지정한 경우 (AI 촬영 테스트처럼 어느 문항인지 정해 둘 때)
         return [q["id"] for q in cands if q["seq"] in settings["ghost_seqs"]]
+    count = settings.get("ghost_count", "all")
+    if count == "all":               # 함정 있는 객관식 전부
+        return [q["id"] for q in cands]
     rng = random.Random(f"ghost-{paper_id}")
-    return [q["id"] for q in rng.sample(cands, min(int(settings.get("ghost_count", 2) or 0), len(cands)))]
+    return [q["id"] for q in rng.sample(cands, min(int(count or 0), len(cands)))]
 
 
 def ghost_cards(paper_id: int, exam_id: int, questions: list[dict], settings: dict) -> dict[int, dict]:

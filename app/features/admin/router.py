@@ -546,7 +546,8 @@ async def save_settings(request: Request, exam_id: int, prof: dict = Depends(req
     s["max_violations"] = max(0, min(50, int(form.get("max_violations", 5) or 0)))
     s["allow_late_entry_min"] = max(0, min(600, int(form.get("allow_late_entry_min", 10) or 0)))
     s["ai_trap_count"] = max(0, min(10, int(form.get("ai_trap_count", 2) or 0)))
-    s["ghost_count"] = max(0, min(10, int(form.get("ghost_count", 2) or 0)))
+    gc = str(form.get("ghost_count", s.get("ghost_count", "all")) or "0")
+    s["ghost_count"] = "all" if gc == "all" else max(0, min(10, int(gc) if gc.isdigit() else 0))
     s["ghost_per_sec"] = max(1, min(10, int(form.get("ghost_per_sec", s.get("ghost_per_sec", 4)) or 4)))
     cycle = int(form.get("ghost_cycle", s.get("ghost_cycle", 3)) or 0)
     s["ghost_cycle"] = cycle if 2 <= cycle <= 10 else 0

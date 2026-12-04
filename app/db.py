@@ -176,7 +176,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "temporal_enabled": True,           # 시간 분할 표시: {{ }} 로 감싼 부분은 사진 한 장에 찍히지 않게
     "temporal_auto": True,              # 표시가 없는 문항은 숫자·단위 3곳을 자동 지정
     "ghost_enabled": True,              # 가짜 문제 프레임: 함정 문항에 다른 문제를 한 프레임씩 번쩍 (사진에만 담김)
-    "ghost_count": 2,                   # 시험지당 가짜 문제 프레임 문항 수 (함정 문항 중에서)
+    "ghost_count": "all",               # 가짜 문제 프레임 문항 수: "all" = 함정 있는 객관식 전부, 숫자 = 그중 무작위 N개
     "ghost_per_sec": 4,                 # (무작위 방식) 가짜 문제가 1초에 몇 번 번쩍이는지 (1~10)
     "ghost_cycle": 3,                   # 고정 비율: N프레임마다 가짜 1프레임 (3 = 진짜 2 : 가짜 1). 0 이면 무작위 방식
     "ai_guard_enabled": True,           # 문항마다 '진행 중인 시험 · AI 풀이 금지' 안내 + 워터마크에도 같은 문구 (문제만 잘라 찍어도 남게)
