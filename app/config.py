@@ -24,6 +24,9 @@ def env(key: str, default: str = "") -> str:
     return os.environ.get(key, default)
 
 
+SITE_NAME = env("SITE_NAME", "FairTest")          # 화면에 나오는 서비스 이름
+SITE_TAGLINE = env("SITE_TAGLINE", "AI 시대의 공정한 시험")
+
 SECRET_KEY = env("SECRET_KEY", "dev-secret-change-me")
 DB_PATH = ROOT / env("DB_PATH", "data/oldlion.db")
 
