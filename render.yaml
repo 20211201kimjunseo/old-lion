@@ -7,7 +7,7 @@ services:
     name: fairtest
     runtime: python
     plan: free
-    branch: 양찬승
+    branch: main
     buildCommand: pip install -r requirements.txt
     startCommand: python -m app.seed_render && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
     healthCheckPath: /
