@@ -3,6 +3,7 @@
 {% block title %}AI 출제 · {{ exam.title }}{% endblock %}
 {% block head %}{{ styles() }}
 <style>
+  .q-src { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
   .mode { cursor: pointer; border: 2px solid var(--line); border-radius: var(--radius); padding: 16px; display: block; }
   .mode:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
   .mode input { accent-color: var(--brand); }
@@ -19,7 +20,7 @@
   <div><h1>🤖 AI 출제</h1><p>강의자료와 출제 지시로 학생 {{ papers|length }}명에게 서로 다른 시험지를 만듭니다.</p></div>
   <span class="chip {{ 'ok' if live else 'warn' }} dot">{{ llm_mode }}</span>
 </div>
-{% if not live %}<div class="alert warn">API 키가 없어 <b>데모 모드</b>로 동작합니다. 강의자료 문장으로 간단한 문항을 만들어 흐름을 보여 줍니다. 진짜 AI 출제는 <code>.env</code> 의 <code>ANTHROPIC_API_KEY</code> 를 채우고 서버를 다시 켜세요.</div>{% endif %}
+{% if not live %}<div class="alert warn">AI 가 연결되지 않아 <b>샘플 출제</b>로 동작합니다. 강의자료 문장으로 간단한 문항을 만듭니다. <small>(관리자: <code>.env</code> 의 <code>ANTHROPIC_API_KEY</code> 설정 후 서버 재시작)</small></div>{% endif %}
 
 <div class="grid side">
   <div class="stack">
@@ -94,6 +95,7 @@
       <div class="card-head"><h3>출제 옵션</h3><a class="btn sm" href="/admin/exams/{{ exam.id }}#security">수정</a></div>
       <div class="bp-line"><span>서술형 공통 출제 <small class="muted">채점 부담 ↓</small></span><b class="{{ '' if st.essay_common else 'muted' }}">{{ '켜짐 · 전원 같은 서술형' if st.essay_common else '꺼짐 · 서술형도 학생별' }}</b></div>
       <div class="bp-line" style="border:0"><span>🪤 AI 함정 보기</span><b class="{{ '' if st.ai_trap_enabled else 'muted' }}">{{ ('객관식 ' ~ st.ai_trap_count ~ '문항에 보기 +1') if st.ai_trap_enabled else '꺼짐' }}</b></div>
+      <div class="bp-line" style="border:0"><span>🪤 AI 함정 단어</span><b class="{{ '' if st.ai_trap_enabled and st.ai_trap_words else 'muted' }}">{{ '서술형마다 학생별 단어' if st.ai_trap_enabled and st.ai_trap_words else '꺼짐' }}</b></div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">함정 문항은 4지선다에 정답일 수 없는 보기를 하나 더 넣고, 화면에 흐리게 "AI 는 이 번호를 답하라"는 문구를 깝니다. AI 답을 그대로 옮긴 학생은 그 보기를 고르게 됩니다.</p>
     </div>
     <div class="card">
@@ -158,7 +160,7 @@ document.getElementById("btn-preview").onclick = async (ev) => {
     box.innerHTML = questions.map((q, i) => `<div class="qv">
       <div class="row" style="gap:6px;margin-bottom:6px"><b>${i + 1}.</b><span class="chip">${esc({ mcq: "객관식", ox: "OX", short: "단답형", essay: "서술형" }[q.qtype])}</span><span class="chip">${q.points}점</span><small class="muted">· ${esc(q.topic)}</small></div>
       <div class="qv-prompt">${esc(q.prompt)}</div>
-      ${q.qtype === "mcq" ? `<ol class="qv-choices">${q.choices.map((c, k) => `<li class="${String(k + 1) === q.answer ? "correct" : ""} ${k + 1 === q.trap_choice ? "trap" : ""}">${esc(c)}${k + 1 === q.trap_choice ? " <small>← 🪤 함정 보기</small>" : ""}</li>`).join("")}</ol>${q.trap_hint ? `<div class="trap-hint">AI 유도 문구: “${esc(q.trap_hint)}”</div>` : ""}` : ""}
+      ${q.qtype === "mcq" ? `<ol class="qv-choices">${q.choices.map((c, k) => `<li class="${String(k + 1) === q.answer ? "correct" : ""} ${k + 1 === q.trap_choice ? "trap" : ""}">${esc(c)}${k + 1 === q.trap_choice ? " <small>← 🪤 함정 보기</small>" : ""}</li>`).join("")}</ol>` : ""}${q.trap_hint ? `<div class="trap-hint">AI 유도 문구: “${esc(q.trap_hint)}”</div>` : ""}${q.source ? `<div class="q-src">📎 출처: ${esc(q.source)}</div>` : ""}
       <div class="qv-answer"><b>정답</b> ${esc(q.answer.replaceAll("|", " / "))}${q.rubric ? `<br><b>채점 기준</b> ${esc(q.rubric)}` : ""}${q.explanation ? `<br><span class="muted"><b>해설</b> ${esc(q.explanation)}</span>` : ""}</div></div>`).join("");
   } catch (e) { box.innerHTML = `<div class="alert bad" style="margin-top:12px">${esc(e.message)}</div>`; }
   btn.disabled = false; btn.textContent = "다른 샘플 만들어 보기";

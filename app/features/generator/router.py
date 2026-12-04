@@ -1,4 +1,4 @@
-"""팀원2 · AI 출제
+"""AI 출제
 
 /gen/{exam_id}                 출제 화면 (방식 선택, 미리보기, 진행률, 시험지 목록)
 /gen/paper/{paper_id}          학생 시험지 검토·수정·문항 다시 만들기
@@ -7,6 +7,7 @@
 /gen/{exam_id}/print           종이 시험용 인쇄 (학생별 워터마크)
 """
 import json
+import random
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -174,7 +175,7 @@ async def regen_paper(request: Request, paper_id: int, prof: dict = Depends(requ
     exam_, blueprints, materials = service.load(exam["id"])
     try:
         qs = await service.build_paper(exam_, blueprints, materials, variant=1, total=1, focus=[], seed=f"re-{paper_id}-{db.now_str()}")
-        service.save_questions(paper_id, qs)
+        service.save_questions(paper_id, service.apply_trap_words(qs, exam_["settings"], exam["id"], paper_id, random.Random()))
         flash(request, "시험지를 새로 만들었습니다")
     except llm.LLMError as exc:
         flash(request, f"다시 만들기 실패: {exc}", "bad")
