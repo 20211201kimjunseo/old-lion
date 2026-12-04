@@ -1,4 +1,4 @@
-"""데모 모드 출제기: API 키가 없을 때 강의자료 문장으로 그럴듯한 문항을 만든다.
+"""샘플 출제기: API 키가 없을 때 강의자료 문장으로 그럴듯한 문항을 만든다.
 
 진짜 AI 만큼 좋지는 않지만, 화면 흐름(생성 → 검토 → 응시 → 채점)을 키 없이 시연하기 위한 것.
 """
@@ -12,8 +12,13 @@ def extract_facts(materials: list[dict]) -> list[dict]:
     facts = []
     seen = set()
     for m in materials:
+        page = 0
         for raw in re.split(r"[\n]|(?<=다\.)\s", m["content"]):
             line = raw.strip()
+            pm = re.match(r"^\[(\d+)쪽\]$", line)
+            if pm:
+                page = int(pm.group(1))
+                continue
             match = TERM_RE.match(line)
             if not match:
                 continue
@@ -22,7 +27,8 @@ def extract_facts(materials: list[dict]) -> list[dict]:
                 continue
             seen.add(term)
             body = match.group("body").strip().rstrip(".")
-            facts.append({"term": term, "en": (match.group("en") or "").strip(), "body": body, "line": line})
+            src = m["title"] + (f" {page}쪽" if page else "")
+            facts.append({"term": term, "en": (match.group("en") or "").strip(), "body": body, "line": line, "source": src})
     if len(facts) < 4:
         base = ["지도학습", "비지도학습", "강화학습", "과적합", "역전파", "활성화 함수", "트랜스포머", "환각"]
         facts += [{"term": t, "en": "", "body": f"{t}에 관한 강의 내용이다", "line": t} for t in base if t not in seen]
@@ -34,6 +40,12 @@ def _mask(body: str, term: str) -> str:
 
 
 def make_question(qtype: str, fact: dict, facts: list[dict], rng: random.Random, difficulty: str) -> dict:
+    q = _make_question(qtype, fact, facts, rng, difficulty)
+    q["source"] = fact.get("source", "")
+    return q
+
+
+def _make_question(qtype: str, fact: dict, facts: list[dict], rng: random.Random, difficulty: str) -> dict:
     others = [f for f in facts if f["term"] != fact["term"]]
     diff = difficulty if difficulty in ("easy", "medium", "hard") else rng.choice(["easy", "medium"])
     if qtype == "mcq":

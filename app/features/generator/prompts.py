@@ -13,8 +13,9 @@ QUESTION_SCHEMA = {
         "topic": {"type": "string", "description": "다루는 개념 (짧게)"},
         "difficulty": {"type": "string", "enum": ["easy", "medium", "hard"]},
         "decoy": {"type": "string", "description": "객관식만: 보기에 하나 더 끼워 넣을 '그럴듯하지만 확실히 틀린' 추가 보기. 다른 유형은 빈 문자열"},
+        "source": {"type": "string", "description": "출제 근거가 된 강의자료 위치. 자료 제목과 쪽 표시([n쪽])를 써서 예: '3주차 신경망 12쪽'"},
     },
-    "required": ["qtype", "prompt", "choices", "answer", "explanation", "rubric", "topic", "difficulty", "decoy"],
+    "required": ["qtype", "prompt", "choices", "answer", "explanation", "rubric", "topic", "difficulty", "decoy", "source"],
     "additionalProperties": False,
 }
 
@@ -53,6 +54,7 @@ QTYPE_RULES = """문항 유형 규칙
 - essay(서술형): 개념을 상황에 적용·비교·분석하게. answer 에 모범답안, rubric 에 채점 기준을 항목별 점수로 (배점 합이 문항 배점과 같게).
 - choices 는 객관식이 아니면 빈 배열, rubric 은 서술형이 아니면 빈 문자열.
 - decoy(객관식만): 기존 보기들과 겹치지 않고, 강의자료 기준으로 분명히 틀린 추가 보기 1개. 함정 보기로 쓰이며 정답이 되면 안 된다.
+- source: 문항의 근거가 된 자료 제목과 쪽(자료 안의 [n쪽] 표시)을 적는다. 교수가 원문을 바로 찾아 확인할 수 있게.
 - 서술형 rubric 은 "기준이름 점수" 형태로 2~4개 항목 (예: "개념 정의 4점 / 사례 적용 4점 / 근거 2점"). 학생 답을 항목별로 채점할 수 있게 구체적으로."""
 
 DIFF_TEXT = {"easy": "쉬움(정의·사실 확인)", "medium": "보통(이해·적용)", "hard": "어려움(분석·종합·여러 개념 연결)", "mixed": "쉬움·보통·어려움을 골고루"}

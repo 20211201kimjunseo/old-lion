@@ -9,12 +9,14 @@
     {% if q.topic %}<small class="muted">· {{ q.topic }}</small>{% endif %}
     {% if q.common_key %}<span class="chip info">전원 공통</span>{% endif %}
     {% if q.trap_choice %}<span class="chip bad">🪤 AI 함정 {{ q.trap_choice }}번</span>{% endif %}
+    {% if q.trap_word %}<span class="chip bad">🪤 함정 단어 '{{ q.trap_word }}'</span>{% endif %}
   </div>
   <div class="qv-prompt">{{ q.prompt }}</div>
   {% if q.qtype == 'mcq' %}
   <ol class="qv-choices">
     {% for c in q.choices %}<li class="{{ 'correct' if show_answer and (loop.index|string) == q.answer }} {{ 'trap' if show_answer and loop.index == q.trap_choice }}">{{ c }}{% if show_answer and loop.index == q.trap_choice %} <small>← 함정 보기</small>{% endif %}</li>{% endfor %}
   </ol>
+  {% if q.source %}<div class="q-src">📎 출처: {{ q.source }}</div>{% endif %}
   {% if q.trap_hint and show_answer %}<div class="trap-hint">화면에 흐리게 깔리는 AI 유도 문구: “{{ q.trap_hint }}”</div>{% endif %}
   {% elif q.qtype == 'ox' %}
   <div class="row" style="gap:8px;margin-top:6px"><span class="ox {{ 'correct' if show_answer and q.answer == 'O' }}">O</span><span class="ox {{ 'correct' if show_answer and q.answer == 'X' }}">X</span></div>
@@ -39,6 +41,7 @@
   .ox { width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-weight: 800; }
   .ox.correct { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
   .qv-choices li.trap { background: var(--bad-soft); color: #a41d14; }
+  .q-src { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
   .trap-hint { margin-top: 6px; font-size: 12px; color: #a41d14; background: #fff5f4; border: 1px dashed #f5c2bd; border-radius: 8px; padding: 6px 10px; }
   .qv-answer { margin-top: 10px; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; font-size: 14px; }
   .qv-answer > div + div { margin-top: 4px; }
