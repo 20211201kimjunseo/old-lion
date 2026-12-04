@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}홈{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="wm-demo" aria-hidden="true">
+    {% for i in range(14) %}2026-12-04 14:00~15:00 시험 · 20211201 홍길동 · #K7Q2M &nbsp;&nbsp;&nbsp; 2026-12-04 14:00~15:00 시험 · 20211201 홍길동 · #K7Q2M<br>{% endfor %}
+  </div>
+  <span class="chip brand">순천대 AI 부트캠프 × 멋쟁이사자처럼 해커톤</span>
+  <h1 style="margin-top:14px">AI 안경으로 보는 시험, 이제 통하지 않게</h1>
+  <p>학생마다 AI가 다른 시험지를 만들고, 화면에는 시험 시간·학번·추적 코드가 박힌 움직이는 워터마크가 깔립니다.
+     찍어서 물어봐도 남의 답은 소용없고, 유출되면 누가 찍었는지 바로 나옵니다.</p>
+  <div class="row" style="margin-top:22px">
+    {% if 'exam' in features %}<a class="btn primary lg" href="/exam">학생 · 시험 입장</a>{% endif %}
+    <a class="btn lg" href="{{ '/admin' if professor else '/login' }}" style="background:transparent;color:#fff;border-color:#ffffff55">교수 · 시험 관리</a>
+  </div>
+</section>
+
+<div class="grid c4">
+  <div class="card">
+    <div class="feature-ico">📝</div>
+    <h3>시험 설계</h3>
+    <p class="muted">객관식·OX·단답·서술형을 몇 문제, 몇 점, 어떤 난이도로 낼지 표로 정합니다. 강의자료는 붙여넣거나 PDF로 올립니다.</p>
+    <span class="chip {{ 'ok' if 'admin' in features else '' }}">{{ '사용 가능' if 'admin' in features else '개발 중 · 팀원1' }}</span>
+  </div>
+  <div class="card">
+    <div class="feature-ico">🤖</div>
+    <h3>학생별 AI 출제</h3>
+    <p class="muted">"이번 시험은 3~5주차 위주로, 개념보다 응용 위주로" 처럼 말하면 AI가 학생 수만큼 서로 다른 시험지를 만듭니다.</p>
+    <span class="chip {{ 'ok' if 'generator' in features else '' }}">{{ '사용 가능' if 'generator' in features else '개발 중 · 팀원2' }}</span>
+  </div>
+  <div class="card">
+    <div class="feature-ico">🛡️</div>
+    <h3>워터마크 응시</h3>
+    <p class="muted">시험 시간·학번·추적 코드 워터마크, AI 기기 경고 띠, 탭 이탈·복사 감지, 한 화면 한 문제.</p>
+    <span class="chip {{ 'ok' if 'exam' in features else '' }}">{{ '사용 가능' if 'exam' in features else '개발 중 · 팀원3' }}</span>
+  </div>
+  <div class="card">
+    <div class="feature-ico">📊</div>
+    <h3>감독 · 채점</h3>
+    <p class="muted">실시간 응시 현황, 객관식 자동 채점 + 서술형 AI 채점, 통계, 유출 사진 추적.</p>
+    <span class="chip {{ 'ok' if 'monitor' in features else '' }}">{{ '사용 가능' if 'monitor' in features else '개발 중 · 팀원4' }}</span>
+  </div>
+</div>
+
+<p class="muted center" style="margin-top:28px;font-size:13px">AI 연결 상태: {{ llm_mode }}</p>
+{% endblock %}

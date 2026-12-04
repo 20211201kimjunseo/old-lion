@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}old-lion{% endblock %} · 시험 지킴이</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦁</text></svg>">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% block topbar %}
+<header class="topbar">
+  <div class="inner">
+    <a class="logo" href="/"><span class="mark">🦁</span>old-lion <small>AI 시대 시험 지킴이</small></a>
+    <nav class="topnav">
+      {% for item in nav_items %}
+        <a href="{{ item.href }}" class="{{ 'active' if request.url.path.startswith(item.href) and item.href != '/' else '' }}">{{ item.label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="who">
+      {% if professor %}
+        <span>{{ professor.name }} 교수님</span>
+        <a href="/logout">로그아웃</a>
+      {% else %}
+        <a href="/login">교수 로그인</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+{% endblock %}
+
+<main class="{% block main_class %}container{% endblock %}">
+  {% if flash %}<div class="alert {{ flash.kind }}">{{ flash.message }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+<script src="/static/js/common.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
