@@ -98,6 +98,24 @@ def exam_phase(exam: dict, now: datetime | None = None) -> str:
 
 PHASE_LABELS = {"before": "시작 전", "open": "진행 중", "after": "종료"}
 templates.env.globals["PHASE_LABELS"] = PHASE_LABELS
+
+# ---------------------------------------------------------------- A·B·C안 · 좌석
+VERSION_LETTERS = "ABCD"
+
+
+def seat_of(index: int, cols: int) -> tuple[int, int]:
+    """학번 순 index(0부터)를 좌석 (줄, 번)으로. 좌석 배치표가 없을 때 쓴다."""
+    cols = max(1, cols)
+    return index // cols + 1, index % cols + 1
+
+
+def seat_version(row: int, col: int, count: int) -> str:
+    """(줄 + 번) 을 안 개수로 나눈 나머지 → 좌우·앞뒤 자리는 항상 다른 안"""
+    count = max(2, min(len(VERSION_LETTERS), count))
+    return VERSION_LETTERS[(row + col) % count]
+
+
+templates.env.globals["VERSION_LETTERS"] = VERSION_LETTERS
 templates.env.globals["exam_phase"] = exam_phase
 
 
