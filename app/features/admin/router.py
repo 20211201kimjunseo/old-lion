@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
 
 from app import common, db
 from app.common import flash, render, require_exam_owner, require_professor
@@ -66,7 +67,7 @@ def checklist(exam: dict, s: dict) -> list[dict]:
         {"ok": s["materials"] > 0 or bool(exam["ai_instruction"].strip()), "label": "강의자료 / 출제 지시", "tab": "materials",
          "detail": f"자료 {s['materials']}개 · {s['material_chars']:,}자"},
         {"ok": s["students"] > 0, "label": "학생 명단", "tab": "students", "detail": f"{s['students']}명"},
-        {"ok": s["students"] > 0 and s["papers_ready"] >= s["students"], "label": "학생별 시험지 생성", "tab": None,
+        {"ok": s["students"] > 0 and s["papers_ready"] >= s["students"], "label": "시험지 생성", "tab": None,
          "detail": f"{s['papers_ready']} / {s['students']}부"},
     ]
 
@@ -130,19 +131,73 @@ async def exam_detail(request: Request, exam_id: int, prof: dict = Depends(requi
     exam = require_exam_owner(exam_id, prof)
     s = exam_summary(exam)
     students = db.rows(
-        """SELECT s.*, p.status AS paper_status, p.trace_code
+        """SELECT s.*, p.status AS paper_status, p.trace_code, p.version
            FROM students s LEFT JOIN papers p ON p.student_id = s.id
            WHERE s.exam_id = ? ORDER BY s.student_no""",
         (exam_id,),
     )
     materials = db.rows("SELECT id, title, source, LENGTH(content) AS chars, SUBSTR(content, 1, 240) AS preview, created_at FROM materials WHERE exam_id = ? ORDER BY id", (exam_id,))
+    seat_plan = build_seat_plan(exam, students)
     return render(
         request, "admin/detail.html",
         exam=exam, s=s, checklist=checklist(exam, s),
         blueprints=db.get_blueprints(exam_id), students=students, materials=materials,
         presets=PRESETS, qtypes=QTYPES, difficulties=DIFFICULTIES,
-        settings=exam["settings"],
+        settings=exam["settings"], seat_plan=seat_plan,
     )
+
+
+# ------------------------------------------------------------------ 좌석 배치 (A·B·C안)
+def build_seat_plan(exam: dict, students: list[dict]) -> dict:
+    """좌석표: 저장된 자리가 없으면 학번 순으로 앉힌다. 안은 (줄+번) 으로 정해 좌우·앞뒤가 항상 다르다."""
+    s = exam["settings"]
+    cols = max(1, int(s.get("seat_cols", 6)))
+    count = int(s.get("version_count", 3))
+    abc = s.get("paper_mode") == "abc"
+    seats, taken = [], set()
+    for i, st in enumerate(students):
+        if st.get("seat_row") and st.get("seat_col"):
+            r, c = st["seat_row"], st["seat_col"]
+        else:
+            r, c = common.seat_of(i, cols)
+            while (r, c) in taken:
+                i += 1
+                r, c = common.seat_of(i, cols)
+        taken.add((r, c))
+        planned = common.seat_version(r, c, count) if abc else ""
+        seats.append({"id": st["id"], "name": st["name"], "student_no": st["student_no"], "row": r, "col": c,
+                      "planned": planned, "current": st.get("version") or "", "saved": bool(st.get("seat_row"))})
+    rows = max([x["row"] for x in seats] + [1])
+    cols = max([x["col"] for x in seats] + [cols])
+    mismatch = sum(1 for x in seats if abc and x["current"] and x["current"] != x["planned"])
+    return {"seats": seats, "rows": rows, "cols": cols, "abc": abc, "count": count, "mismatch": mismatch,
+            "letters": common.VERSION_LETTERS[:count]}
+
+
+class SeatBody(BaseModel):
+    seats: list[dict] = []
+    cols: int | None = None
+    auto: bool = False
+
+
+@router.post("/exams/{exam_id}/seats")
+async def save_seats(exam_id: int, body: SeatBody, prof: dict = Depends(require_professor)):
+    exam = require_exam_owner(exam_id, prof)
+    if body.cols:
+        s = dict(exam["settings"])
+        s["seat_cols"] = max(1, min(30, body.cols))
+        db.execute("UPDATE exams SET settings_json = ? WHERE id = ?", (json.dumps(s, ensure_ascii=False), exam_id))
+    if body.auto:
+        db.execute("UPDATE students SET seat_row = NULL, seat_col = NULL WHERE exam_id = ?", (exam_id,))
+        return {"ok": True}
+    used = set()
+    for seat in body.seats:
+        r, c = int(seat.get("row", 0)), int(seat.get("col", 0))
+        if r < 1 or c < 1 or (r, c) in used:
+            raise HTTPException(400, "같은 자리에 두 명을 앉힐 수 없습니다")
+        used.add((r, c))
+        db.execute("UPDATE students SET seat_row = ?, seat_col = ? WHERE id = ? AND exam_id = ?", (r, c, int(seat["id"]), exam_id))
+    return {"ok": True}
 
 
 @router.post("/exams/{exam_id}/basic")
@@ -386,6 +441,9 @@ async def save_settings(request: Request, exam_id: int, prof: dict = Depends(req
     s["max_violations"] = max(0, min(50, int(form.get("max_violations", 5) or 0)))
     s["allow_late_entry_min"] = max(0, min(600, int(form.get("allow_late_entry_min", 10) or 0)))
     s["ai_trap_count"] = max(0, min(10, int(form.get("ai_trap_count", 2) or 0)))
+    s["paper_mode"] = "abc" if form.get("paper_mode", s.get("paper_mode")) == "abc" else "individual"
+    s["version_count"] = max(2, min(4, int(form.get("version_count", s.get("version_count", 3)) or 3)))
+    s["grading_mode"] = "assist" if form.get("grading_mode", s.get("grading_mode")) == "assist" else "manual"
     s["review_confidence"] = round(max(0.5, min(0.95, float(form.get("review_confidence", 0.8) or 0.8))), 2)
     db.execute("UPDATE exams SET settings_json = ?, updated_at = ? WHERE id = ?",
                (json.dumps(s, ensure_ascii=False), db.now_str(), exam_id))
