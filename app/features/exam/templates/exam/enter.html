@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}시험 응시{% endblock %}
+{% block body_class %}cbt{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/exam/cbt.css">
+<style>
+  .enter-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
+  @media (max-width: 860px) { .enter-grid { grid-template-columns: 1fr; } }
+  .code-in { font-size: 22px !important; font-weight: 800 !important; letter-spacing: .25em; text-transform: uppercase; font-family: ui-monospace, Consolas, monospace; }
+  .sample-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px dashed #8a98b0; background: var(--c-panel); color: #1b2a44; font-size: 13.5px; margin-top: 14px; }
+  .sample-row:hover { border-style: solid; text-decoration: none; background: var(--c-mark); }
+  .sample-row b { color: var(--c-sel); }
+  .side-note { font-size: 13px; color: #5b6b86; margin-top: 14px; }
+</style>
+{% endblock %}
+{% block topbar %}
+<header class="cbt-band">
+  <div class="inner">
+    <div class="t"><small>{{ SITE_NAME }}</small><b>시험 응시 · 수험자 접속</b></div>
+    <div class="step"><span class="on">1. 수험자 접속</span><span>2. 정보 확인·유의사항</span><span>3. 시험 응시</span></div>
+    <a href="/">처음 화면</a>
+  </div>
+</header>
+{% endblock %}
+{% block main_class %}cbt-wrap{% endblock %}
+{% block content %}
+<div class="enter-grid">
+  <form class="cbt-panel" method="post" action="/exam/enter" autocomplete="off">
+    <div class="ph">수험자 정보 입력 <small>감독 교수님이 알려 준 응시 코드와 본인 정보를 입력하세요</small></div>
+    <div class="pb">
+      {% if error %}<div class="alert bad">{{ error }}</div>{% endif %}
+      <table class="cbt-table">
+        <tr><th><label for="f-code">응시 코드</label></th>
+          <td><input id="f-code" class="code-in" type="text" name="code" value="{{ form.code or code }}" required maxlength="10" placeholder="ABC123" {{ '' if code else 'autofocus' }}></td></tr>
+        <tr><th><label for="f-no">수험번호(학번)</label></th>
+          <td><input id="f-no" type="text" name="student_no" value="{{ form.student_no or '' }}" required inputmode="numeric" {{ 'autofocus' if code }}></td></tr>
+        <tr><th><label for="f-name">수험자명</label></th>
+          <td><input id="f-name" type="text" name="name" value="{{ form.name or '' }}" required></td></tr>
+      </table>
+      <a class="sample-row" href="/exam?code={{ SAMPLE_CODE }}">
+        <span>처음이라면 <b>예시 시험</b>부터 · 응시 코드 <b>{{ SAMPLE_CODE }}</b>, 아무 학번·이름으로 체험</span><span>→</span></a>
+    </div>
+    <div class="cbt-actions">
+      <span class="muted" style="font-size:13px">학생은 계정 없이 응시 코드로 입장합니다. 시험을 만드는 분이라면 <a href="/login">로그인</a></span>
+      <span class="grow"></span>
+      <button class="btn primary">입장</button>
+    </div>
+  </form>
+
+  <aside class="cbt-panel">
+    <div class="ph">수험자 유의사항</div>
+    <div class="pb">
+      <ol class="cbt-rules">
+        <li>시험지는 자리마다 다릅니다. <b>본인 학번·이름</b>으로만 입장하세요.</li>
+        <li>화면에 시험 시간·학번·추적 코드가 표시됩니다.</li>
+        <li>시험은 전체화면으로 진행되며 <b>창 전환은 기록</b>됩니다.</li>
+        <li>답안은 자동 저장되고, 시간이 끝나면 자동 제출됩니다.</li>
+      </ol>
+      <p class="side-note">입장이 안 되면 손을 들어 감독관에게 알려 주세요.</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}

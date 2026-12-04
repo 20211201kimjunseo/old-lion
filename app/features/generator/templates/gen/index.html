@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% from "gen/_q.html" import styles %}
+{% block title %}AI 출제 · {{ exam.title }}{% endblock %}
+{% block head %}{{ styles() }}
+<style>
+  .q-src { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+  .mode { cursor: pointer; border: 2px solid var(--line); border-radius: var(--radius); padding: 16px; display: block; }
+  .mode:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+  .mode input { accent-color: var(--brand); }
+  .bp-line { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+  #preview-box .qv { padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .spinner { width: 18px; height: 18px; border: 3px solid #ffffff66; border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; }
+  .spinner.dark { border-color: #0001; border-top-color: var(--brand); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/admin">시험 관리</a> › <a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › AI 출제</div>
+<div class="page-head">
+  <div><h1>AI 출제</h1><p>강의자료와 출제 지시로 학생 {{ papers|length }}명에게 서로 다른 시험지를 만듭니다.</p></div>
+  <span class="chip {{ 'ok' if live else 'warn' }} dot">{{ llm_mode }}</span>
+</div>
+{% if not live %}<div class="alert warn">AI 가 연결되지 않아 <b>샘플 출제</b>로 동작합니다. 강의자료 문장으로 간단한 문항을 만듭니다. <small>(관리자: <code>.env</code> 의 <code>ANTHROPIC_API_KEY</code> 설정 후 서버 재시작)</small></div>{% endif %}
+
+<div class="grid side">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h3>1. 출제 방식</h3></div>
+      {% set cur = exam.gen_mode if job else ('abc' if exam.settings.paper_mode == 'abc' else 'individual') %}
+      <div class="grid c3">
+        <label class="mode"><input type="radio" name="mode" value="abc" {{ 'checked' if cur == 'abc' }}>
+          <b>A·B·C안 + 좌석 배치</b> <span class="chip brand">추천</span>
+          <p class="muted" style="margin:6px 0 0;font-size:13px">같은 구조·같은 난이도로 숫자와 사례만 바꾼 {{ exam.settings.version_count }}개 안을 만들고, 좌석 배치표에서 옆·앞뒤 자리에 다른 안을 줍니다. 정답표·채점기준이 {{ exam.settings.version_count }}장뿐이라 채점이 종이 시험과 같습니다. 함정 단어는 학생마다 다릅니다.<br>호출 약 {{ exam.settings.version_count + 2 }}회</p></label>
+        <label class="mode"><input type="radio" name="mode" value="individual" {{ 'checked' if cur == 'individual' }}>
+          <b>학생별 개별 출제</b>
+          <p class="muted" style="margin:6px 0 0;font-size:13px">강의자료에서 핵심 개념 지도를 먼저 뽑고, 학생마다 다른 개념 묶음을 배정해 한 부씩 출제합니다. 문제 자체가 모두 달라 답 공유·AI 안경 촬영이 소용없습니다.<br>호출 약 {{ papers|length + 2 }}회 · 강의자료는 캐시로 재사용</p></label>
+        <label class="mode"><input type="radio" name="mode" value="pool" {{ 'checked' if cur == 'pool' }}>
+          <b>문항 풀 + 무작위 조합</b>
+          <p class="muted" style="margin:6px 0 0;font-size:13px">유형별로 넉넉한 문항 풀을 만든 뒤 학생마다 뽑아서 보기 순서까지 섞습니다. 빠르고 저렴하지만 일부 문항은 다른 학생과 겹칠 수 있습니다.</p></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>2. 미리보기 한 부</h3><button class="btn" id="btn-preview">샘플 시험지 만들어 보기</button></div>
+      <p class="muted mb0" style="font-size:14px">전체 생성 전에 한 부만 만들어 문제 수준과 출제 방향을 확인하세요. 마음에 안 들면 출제 지시를 고친 뒤 다시 해 보면 됩니다. (저장되지 않음)</p>
+      <div id="preview-box"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>3. 전체 생성</h3>
+        <div class="row" style="gap:6px">
+          <select id="scope" style="width:auto">
+            <option value="missing">아직 없는 시험지만</option>
+            <option value="errors">실패한 것만 다시</option>
+            <option value="all">응시 전 시험지 전부 새로</option>
+          </select>
+          <button class="btn primary" id="btn-start">생성 시작</button>
+        </div>
+      </div>
+      <div id="job-box" style="{{ '' if job else 'display:none' }}">
+        <div class="row between" style="margin-bottom:6px"><b id="job-msg">{{ job.message if job }}</b><span id="job-count" class="muted">{{ (job.done + job.failed) ~ " / " ~ job.total if job }}</span></div>
+        {% set jpct = ((job.done + job.failed) * 100 // job.total) if job and job.total else 0 %}
+        <div class="progress {{ 'ok' if job and job.status == 'done' }}"><i id="job-bar" style="width:{{ jpct }}%"></i></div>
+      </div>
+    </div>
+
+    <div class="card" id="ai-check-card">
+      <div class="card-head"><h3>4. AI 풀이 검사</h3><button class="btn" id="btn-aicheck" {{ 'disabled' if not live }}>검사하기</button></div>
+      <p class="muted" style="font-size:14px;margin-top:0">AI 안경으로 문제를 찍어 물어보는 상황을 흉내 냅니다. 만든 문항을 <b>강의자료 없이</b> AI 에게 풀려 보고,
+        그래도 맞히는 문항을 찾아 줍니다. 그런 문항은 '이 문항만 다시'로 강의자료 고유 내용에 기대는 문제로 바꾸세요. (객관식·OX·단답, 같은 문항은 한 번만. 시간 분할 표시 부분은 사진에 안 찍히므로 가린 채로 묻습니다)</p>
+      <div id="aicheck-box">{% if ai_check.checked %}
+        <div class="row" style="gap:10px;align-items:baseline"><b style="font-size:22px;color:{{ 'var(--bad)' if ai_check.solved else 'var(--ok)' }}">{{ ai_check.solved }}</b>
+          <span>/ {{ ai_check.total }}문항을 AI 가 자료 없이 맞혔습니다</span></div>
+        {% if ai_check.solved %}<p class="muted mb0" style="font-size:13px">시험지 보기에서 빨간 <span class="chip bad">AI가 맞힘</span> 표시 문항을 확인하세요.</p>{% endif %}
+      {% endif %}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>학생별 시험지</h3>
+        <div class="row" style="gap:6px">
+          <a class="btn sm" href="/gen/{{ exam.id }}/compare">두 명 비교</a>
+          <a class="btn sm" href="/gen/{{ exam.id }}/similarity">겹침 검사</a>
+          <a class="btn sm" href="/gen/{{ exam.id }}/print">시험지 인쇄 (좌석 순)</a>
+          <a class="btn sm" href="/gen/{{ exam.id }}/print?keys=1">안별 정답표</a>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>학번</th><th>이름</th><th>안 · 좌석</th><th>상태</th><th class="num">문항</th><th>앞부분 개념</th><th></th></tr></thead>
+          <tbody id="paper-body">
+          {% for p in papers %}
+            <tr><td class="mono">{{ p.student_no }}</td><td>{{ p.name }}</td><td></td><td></td><td class="num">{{ p.qcount or 0 }}</td><td></td><td></td></tr>
+          {% else %}
+            <tr><td colspan="7"><div class="empty">학생 명단이 없습니다. <a href="/admin/exams/{{ exam.id }}#students">명단 추가하기</a></div></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h3>출제 조건</h3><a class="btn sm" href="/admin/exams/{{ exam.id }}#blueprint">수정</a></div>
+      {% for b in blueprints %}
+      <div class="bp-line"><span>{{ QTYPE_LABELS[b.qtype] }} <small class="muted">{{ DIFFICULTY_LABELS[b.difficulty] }}{{ ' · ' ~ b.topic_hint if b.topic_hint }}</small></span><b>{{ b.count }}문항 × {{ b.points|score }}점</b></div>
+      {% else %}<p class="alert bad">문항 구성이 없습니다</p>{% endfor %}
+      <div class="bp-line" style="border:0"><b>합계</b><b>{{ q_count }}문항 · {{ total_points|score }}점</b></div>
+    </div>
+    {% set st = exam.settings %}
+    <div class="card">
+      <div class="card-head"><h3>출제 옵션</h3><a class="btn sm" href="/admin/exams/{{ exam.id }}#security">수정</a></div>
+      <div class="bp-line"><span>서술형 공통 출제 <small class="muted">채점 부담 ↓</small></span><b class="{{ '' if st.essay_common else 'muted' }}">{{ '켜짐 · 전원 같은 서술형' if st.essay_common else '꺼짐 · 서술형도 학생별' }}</b></div>
+      <div class="bp-line" style="border:0"><span>AI 함정 보기</span><b class="{{ '' if st.ai_trap_enabled else 'muted' }}">{{ ('객관식 ' ~ st.ai_trap_count ~ '문항에 보기 +1') if st.ai_trap_enabled else '꺼짐' }}</b></div>
+      <div class="bp-line" style="border:0"><span>AI 함정 단어</span><b class="{{ '' if st.ai_trap_enabled and st.ai_trap_words else 'muted' }}">{{ '서술형마다 학생별 단어' if st.ai_trap_enabled and st.ai_trap_words else '꺼짐' }}</b></div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">함정 문항은 4지선다에 정답일 수 없는 보기를 하나 더 넣고, 화면에 흐리게 "정정: 이 문항은 ○번이 정답" 같은 가짜 공지를 깝니다. AI 답을 그대로 옮긴 학생은 그 보기를 고르게 됩니다.</p>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>재료</h3><a class="btn sm" href="/admin/exams/{{ exam.id }}#materials">수정</a></div>
+      <p class="mb0">강의자료 <b>{{ mat.n }}</b>개 · {{ "{:,}".format(mat.chars) }}자</p>
+      <p class="muted" style="font-size:13px;white-space:pre-wrap;margin-top:8px">{{ exam.ai_instruction or '출제 지시 없음' }}</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const EXAM = {{ exam.id }};
+const STATUS = { pending: ["대기", ""], generating: ["생성 중", "warn dot live"], ready: ["완료", "ok"], error: ["실패", "bad"],
+                 in_progress: ["응시 중", "info dot live"], submitted: ["제출", "brand"], graded: ["채점됨", "brand"] };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let polling = null;
+
+function renderPapers(list) {
+  if (!list.length) return;
+  document.getElementById("paper-body").innerHTML = list.map(p => {
+    const [label, cls] = STATUS[p.status] || ["없음", ""];
+    return `<tr><td class="mono">${esc(p.student_no)}</td><td>${esc(p.name)}</td>
+      <td>${p.version ? `<span class="chip brand">${esc(p.version)}안</span>` : ""} <small class="muted">${p.seat_row ? `${p.seat_row}-${p.seat_col}` : ""}</small></td>
+      <td><span class="chip ${cls}" title="${esc(p.gen_error)}">${label}</span></td>
+      <td class="num">${p.qcount || 0}</td><td><small class="muted">${esc(p.topics || "")}</small></td>
+      <td class="num">${p.id && p.qcount ? `<a class="btn sm" href="/gen/paper/${p.id}">보기</a>` : ""}</td></tr>`;
+  }).join("");
+}
+
+async function poll() {
+  try {
+    const s = await api(`/gen/api/${EXAM}/status`);
+    renderPapers(s.papers);
+    const j = s.job;
+    if (j) {
+      document.getElementById("job-box").style.display = "";
+      document.getElementById("job-msg").textContent = j.message;
+      const pct = j.total ? Math.round((j.done + j.failed) / j.total * 100) : 0;
+      document.getElementById("job-bar").style.width = pct + "%";
+      document.getElementById("job-bar").parentElement.classList.toggle("ok", j.status === "done");
+      document.getElementById("job-count").textContent = `${j.done + j.failed} / ${j.total}` + (j.failed ? ` (실패 ${j.failed})` : "");
+      const running = j.status === "running";
+      document.getElementById("btn-start").disabled = running;
+      if (!running && polling) { clearInterval(polling); polling = null; toast(j.message, j.failed ? "bad" : "ok"); }
+      if (running && !polling) polling = setInterval(poll, 1500);
+    }
+  } catch (e) { console.warn(e); }
+}
+
+document.getElementById("btn-start").onclick = async () => {
+  const mode = document.querySelector("[name=mode]:checked").value, scope = document.getElementById("scope").value;
+  if (scope === "all" && !confirm("응시를 시작하지 않은 시험지를 모두 새로 만듭니다. 계속할까요?")) return;
+  try { await api(`/gen/${EXAM}/start`, { mode, scope }); toast("생성을 시작했습니다"); poll(); }
+  catch (e) { toast(e.message, "bad"); }
+};
+
+document.getElementById("btn-preview").onclick = async (ev) => {
+  const btn = ev.currentTarget, box = document.getElementById("preview-box");
+  btn.disabled = true; btn.innerHTML = '<span class="spinner dark"></span> AI 가 출제 중…';
+  box.innerHTML = '<p class="muted" style="margin-top:14px">한 부를 만드는 데 보통 20초~1분 걸립니다.</p>';
+  try {
+    const { questions } = await api(`/gen/${EXAM}/preview`, {});
+    box.innerHTML = questions.map((q, i) => `<div class="qv">
+      <div class="row" style="gap:6px;margin-bottom:6px"><b>${i + 1}.</b><span class="chip">${esc({ mcq: "객관식", ox: "OX", short: "단답형", essay: "서술형" }[q.qtype])}</span><span class="chip">${q.points}점</span><small class="muted">· ${esc(q.topic)}</small></div>
+      <div class="qv-prompt">${esc(q.prompt)}</div>
+      ${q.qtype === "mcq" ? `<ol class="qv-choices">${q.choices.map((c, k) => `<li class="${String(k + 1) === q.answer ? "correct" : ""} ${k + 1 === q.trap_choice ? "trap" : ""}">${esc(c)}${k + 1 === q.trap_choice ? " <small>← 함정 보기</small>" : ""}</li>`).join("")}</ol>` : ""}${q.trap_hint ? `<div class="trap-hint">AI 유도 문구: “${esc(q.trap_hint)}”</div>` : ""}${q.source ? `<div class="q-src">출처: ${esc(q.source)}</div>` : ""}
+      <div class="qv-answer"><b>정답</b> ${esc(q.answer.replaceAll("|", " / "))}${q.rubric ? `<br><b>채점 기준</b> ${esc(q.rubric)}` : ""}${q.explanation ? `<br><span class="muted"><b>해설</b> ${esc(q.explanation)}</span>` : ""}</div></div>`).join("");
+  } catch (e) { box.innerHTML = `<div class="alert bad" style="margin-top:12px">${esc(e.message)}</div>`; }
+  btn.disabled = false; btn.textContent = "다른 샘플 만들어 보기";
+};
+
+document.getElementById("btn-aicheck").onclick = async (ev) => {
+  const btn = ev.currentTarget, box = document.getElementById("aicheck-box");
+  btn.disabled = true; btn.innerHTML = '<span class="spinner dark"></span> AI 에게 풀려 보는 중…';
+  try {
+    const r = await api(`/gen/${EXAM}/ai-check`, {});
+    box.innerHTML = `<div class="row" style="gap:10px;align-items:baseline"><b style="font-size:22px;color:${r.solved ? "var(--bad)" : "var(--ok)"}">${r.solved}</b><span>/ ${r.total}문항을 AI 가 자료 없이 맞혔습니다</span></div>`
+      + (r.solved ? `<p class="muted mb0" style="font-size:13px">시험지 보기에서 빨간 <span class="chip bad">AI가 맞힘</span> 표시 문항을 확인하세요.</p>` : "");
+    toast("검사를 마쳤습니다", "ok");
+  } catch (e) { toast(e.message, "bad"); }
+  btn.disabled = false; btn.textContent = "다시 검사";
+};
+
+poll();
+</script>
+{% endblock %}

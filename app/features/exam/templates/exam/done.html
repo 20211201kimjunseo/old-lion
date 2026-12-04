@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}제출 완료{% endblock %}
+{% block body_class %}cbt{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/exam/cbt.css">
+<style>
+  .done { max-width: 640px; margin: 0 auto; }
+  .done-msg { text-align: center; padding: 26px 20px 8px; }
+  .done-msg .ic { color: var(--c-sel); }
+  .done-msg.again .ic { color: #c46a00; }
+  .done-msg h1 { font-size: 22px; margin: 10px 0 6px; color: #14223a; }
+  .done-msg p { color: #5b6b86; margin: 0; font-size: 14px; }
+  .score { font-size: 22px; font-weight: 800; color: var(--c-sel); }
+</style>
+{% endblock %}
+{% block topbar %}
+<header class="cbt-band">
+  <div class="inner">
+    <div class="t"><small>{{ exam.course }}</small><b>{{ exam.title }}</b></div>
+    <div class="step"><span>1. 수험자 접속</span><span>2. 정보 확인·유의사항</span><span>3. 시험 응시</span><span class="on">4. 제출 완료</span></div>
+  </div>
+</header>
+{% endblock %}
+{% block main_class %}cbt-wrap{% endblock %}
+{% block content %}
+<div class="done">
+  <section class="cbt-panel">
+    <div class="ph">{{ '이미 제출한 수험번호' if again else '답안 제출 완료' }}</div>
+    <div class="done-msg {{ 'again' if again }}">
+      <div class="ic">{{ icon("alert" if again else "check-circle", 48) }}</div>
+      {% if again %}
+      <h1>이미 제출한 학번입니다</h1>
+      <p><b>{{ paper.student_no }} {{ paper.student_name }}</b> 학생은 이미 답안을 냈습니다.<br>시험은 한 번만 볼 수 있습니다. 학번을 잘못 넣었다면 처음으로 돌아가 다시 입력하세요.</p>
+      {% else %}
+      <h1>답안이 제출되었습니다</h1>
+      <p>수고하셨습니다. 감독관의 안내가 있을 때까지 자리에서 기다려 주세요.</p>
+      {% endif %}
+    </div>
+    <div class="pb">
+      <table class="cbt-table">
+        <tr><th>수험번호</th><td class="mono">{{ paper.student_no }}</td><th>수험자명</th><td>{{ paper.student_name }}</td></tr>
+        <tr><th>답한 문항</th><td>{{ answered }} / {{ total }}</td><th>제출 시각</th><td class="mono">{{ paper.submitted_at|dt('%H:%M:%S') }}</td></tr>
+        <tr><th>점수</th><td colspan="3">{% if show_score %}<span class="score">{{ paper.score|score }} / {{ paper.max_score|score }}</span>{% else %}<span class="muted" style="font-weight:500">교수님이 채점을 확정한 뒤 공개됩니다.</span>{% endif %}</td></tr>
+      </table>
+    </div>
+    <div class="cbt-actions">
+      <span class="grow"></span>
+      {% if again %}<a class="btn primary" href="/exam?code={{ exam.access_code }}">다른 학번으로 입장</a>{% else %}<a class="btn primary" href="/">처음으로</a>{% endif %}
+    </div>
+  </section>
+</div>
+<script>if (document.fullscreenElement) document.exitFullscreen().catch(() => {});</script>
+{% endblock %}

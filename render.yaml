@@ -1,0 +1,30 @@
+# Render 배포 설정 (Blueprint). Render 대시보드 → New → Blueprint → 이 저장소 연결
+# 무료 플랜: 15분 동안 접속이 없으면 잠들고(첫 접속 30초 정도 걸림), 재시작·재배포 때 DB 가 초기화된다.
+#           시작할 때마다 app.seed_render 가 SAMPLE·AITEST·TEST10 시험을 다시 넣는다.
+# 데이터를 남기려면: plan 을 starter 로 바꾸고 아래 disk 주석을 풀고 DB_PATH 를 /var/data/oldlion.db 로.
+services:
+  - type: web
+    name: fairtest
+    runtime: python
+    plan: free
+    branch: 양찬승
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.seed_render && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: PYTHONIOENCODING
+        value: utf-8
+      - key: SECRET_KEY            # 세션 서명 키: Render 가 무작위로 만든다
+        generateValue: true
+      - key: DB_PATH
+        value: data/oldlion.db
+      - key: ADMIN_PASSWORD        # 교수 계정(prof) 비밀번호: 처음 만들 때 대시보드에서 직접 입력
+        sync: false
+      - key: ANTHROPIC_API_KEY     # AI 출제·채점용 키: 대시보드에서 직접 입력 (비워 두면 예시 문제로 동작)
+        sync: false
+    # disk:
+    #   name: data
+    #   mountPath: /var/data
+    #   sizeGB: 1

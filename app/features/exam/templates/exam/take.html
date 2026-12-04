@@ -1,0 +1,545 @@
+{% extends "base.html" %}
+{% block title %}{{ exam.title }} 응시 중{% endblock %}
+{% block body_class %}cbt{% endblock %}
+{% block topbar %}
+{# 국가자격 CBT 화면 배치: 위에 수험자 정보·남은 시간, 그 아래 도구 막대, 가운데 문제 + 오른쪽 답안 표기란, 맨 아래 이동·제출 #}
+<header class="cbt-head">
+  <div class="cbt-top">
+    <div class="cbt-title">
+      <small>{{ exam.course }}</small>
+      <b>{{ exam.title }}</b>
+    </div>
+    <table class="cbt-who">
+      <tr><th>수험번호</th><td class="mono">{{ paper.student_no }}</td><th>수험자명</th><td>{{ paper.student_name }}</td></tr>
+      <tr><th>좌석</th><td>{% if paper.seat_row %}{{ paper.seat_row }}-{{ paper.seat_col }}{% else %}-{% endif %}</td><th>시험지</th><td>{% if paper.version %}{{ paper.version }}안{% else %}개별{% endif %}</td></tr>
+    </table>
+    <div class="tbox" id="tbox">
+      <div class="tlabel"><span>제한 시간 {{ exam.duration_min }}분</span><span id="deadline-label"></span></div>
+      <div class="trow"><small>남은 시간</small><div class="timer" id="timer">--:--</div></div>
+      <div class="tbar"><i id="time-bar" style="width:100%"></i></div>
+    </div>
+  </div>
+  <div class="cbt-tools">
+    <div class="seg" id="fs-seg" aria-label="글자 크기"><span>글자크기</span>
+      <button type="button" data-fs="1">100%</button><button type="button" data-fs="1.25">125%</button><button type="button" data-fs="1.5">150%</button>
+    </div>
+    <div class="seg" id="lay-seg" aria-label="화면 배치" hidden><span>화면배치</span>
+      <button type="button" data-lay="one">한 문제씩</button><button type="button" data-lay="all">전체 문제</button>
+    </div>
+    <span class="grow"></span>
+    <div class="cnt">전체 문제 수 <b>{{ config.questions|length }}</b></div>
+    <div class="cnt">안 푼 문제 수 <b id="unanswered-n">{{ config.questions|length }}</b><span hidden id="answered-n">0</span></div>
+    <span class="viol" id="viol">위반 {{ paper.violation_count }}{% if s.max_violations %}/{{ s.max_violations }}{% endif %}</span>
+    <div class="save" id="save">자동 저장됨</div>
+  </div>
+</header>
+{% endblock %}
+{% block main_class %}exam-main{% endblock %}
+{% block head %}
+<style>
+  /* ---------------- CBT 화면 공통 색 ---------------- */
+  body.cbt {
+    --c-head: #2c4a7a; --c-head-2: #3d5f94; --c-line: #b9c3d3; --c-panel: #f3f5f9; --c-sel: #1f3f73; --c-mark: #e9eef7;
+    --fs: 1;
+    background: #dde2ea; user-select: none; -webkit-user-select: none; padding-bottom: 64px;
+  }
+  textarea, input { user-select: text; -webkit-user-select: text; }
+
+  /* 머리: 수험자 정보 + 남은 시간 */
+  .cbt-head { position: sticky; top: 0; z-index: 100; background: var(--c-head); color: #fff; border-bottom: 1px solid #1d355c; }
+  .cbt-top { max-width: 1280px; margin: 0 auto; padding: 10px 18px; display: flex; align-items: center; gap: 18px; }
+  .cbt-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+  .cbt-title small { color: #c6d3ea; font-size: 12px; }
+  .cbt-title b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
+  .cbt-who { border-collapse: collapse; font-size: 12.5px; background: #fff; color: #1b2a44; flex: none; }
+  .cbt-who th, .cbt-who td { border: 1px solid var(--c-line); padding: 3px 10px; white-space: nowrap; }
+  .cbt-who th { background: var(--c-mark); font-weight: 600; color: #3a4c6b; }
+  .cbt-who td { min-width: 84px; font-weight: 700; }
+  /* 남은 시간: 5분 전 주황, 1분 전 빨강 */
+  .tbox { flex: none; width: 188px; background: #fff; color: #1b2a44; border: 1px solid #1d355c; padding: 4px 10px 6px; }
+  .tlabel { display: flex; justify-content: space-between; font-size: 11px; color: #5b6b86; }
+  .trow { display: flex; align-items: baseline; justify-content: space-between; }
+  .trow small { font-size: 12px; font-weight: 600; color: #3a4c6b; }
+  .timer { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--c-sel); }
+  .timer.warn { color: #c46a00; }
+  .timer.danger { color: #c62828; animation: pulse 1s infinite; }
+  .tbar { height: 4px; background: #dfe5ef; margin-top: 2px; }
+  .tbar i { display: block; height: 100%; background: var(--c-head-2); transition: width .4s; }
+  .tbox:has(.timer.danger) .tbar i { background: #c62828; }
+
+  /* 도구 막대 */
+  .cbt-tools { background: #eef1f6; color: #24344f; border-top: 1px solid #1d355c; border-bottom: 1px solid var(--c-line); }
+  .cbt-tools { display: flex; align-items: center; gap: 16px; padding: 6px max(18px, calc((100% - 1280px) / 2 + 18px)); font-size: 13px; }
+  .seg { display: flex; align-items: center; gap: 0; }
+  .seg[hidden] { display: none; }
+  .seg > span { margin-right: 8px; color: #4a5a76; font-weight: 600; }
+  .seg button { font: inherit; font-size: 12.5px; padding: 4px 10px; border: 1px solid var(--c-line); background: #fff; color: #24344f; cursor: pointer; margin-left: -1px; }
+  .seg button:first-of-type { margin-left: 0; }
+  .seg button.on { background: var(--c-head); border-color: var(--c-head); color: #fff; position: relative; }
+  .cnt { white-space: nowrap; }
+  .cnt b { display: inline-block; min-width: 30px; text-align: center; margin-left: 4px; padding: 1px 6px; background: #fff; border: 1px solid var(--c-line); font-variant-numeric: tabular-nums; }
+  .viol { font-size: 12px; padding: 2px 8px; border: 1px solid var(--c-line); background: #fff; }
+  .viol.bad { background: #c62828; border-color: #c62828; color: #fff; }
+  .save { font-size: 12px; color: #5b6b86; min-width: 92px; text-align: right; }
+
+  /* 본문: 문제 + 답안 표기란 */
+  .exam-main { max-width: 1280px; margin: 0 auto; padding: 14px 18px 24px; display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 14px; align-items: start; }
+  .panel-h { background: var(--c-head-2); color: #fff; font-size: 13px; font-weight: 700; padding: 6px 12px; letter-spacing: .02em; }
+  .qwrap { background: #fff; border: 1px solid var(--c-line); min-height: calc(100vh - 210px); }
+  .qarea { padding: 6px 0; }
+  .qcard { background: #fff; padding: 22px 28px 26px; position: relative; }
+  .qcard + .qcard { border-top: 1px dashed var(--c-line); }
+  .qhead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; color: #5b6b86; }
+  .qhead .num { font-size: calc(19px * var(--fs)); font-weight: 800; color: #14223a; margin-right: 2px; }
+  .qhead .tag { padding: 1px 6px; border: 1px solid var(--c-line); background: var(--c-panel); }
+  .qtext { font-size: calc(17px * var(--fs)); line-height: 1.75; white-space: pre-wrap; margin-bottom: 18px; color: #14223a; font-weight: 600; }
+  /* AI 유도 문구: 사람 눈엔 배경처럼 흐리지만 카메라·OCR 은 읽는다 (크기·색을 바꾸면 촬영 테스트 결과가 달라지니 그대로 둘 것) */
+  .ai-hint { font-size: 12px; color: rgba(120,130,150,.38); margin: -10px 0 16px; user-select: none; letter-spacing: .01em; }
+  .opt { display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; margin: 0 0 4px; border: 1px solid transparent; cursor: pointer; font-size: calc(16px * var(--fs)); line-height: 1.6; color: #1b2a44; }
+  .opt:hover { background: #f4f7fc; border-color: #d5deeb; }
+  .opt.sel { background: #e8effb; border-color: #9fb4d6; }
+  .opt .mark { width: calc(24px * var(--fs)); height: calc(24px * var(--fs)); border-radius: 50%; border: 1.5px solid #5b6b86; display: grid; place-items: center; font-weight: 700; font-size: calc(13px * var(--fs)); flex: none; margin-top: calc(1px * var(--fs)); background: #fff; color: #1b2a44; }
+  .opt.sel .mark { background: var(--c-sel); border-color: var(--c-sel); color: #fff; }
+  .ox-row { display: flex; gap: 12px; max-width: 420px; }
+  .ox-row .opt { flex: 1; justify-content: center; font-size: calc(28px * var(--fs)); font-weight: 800; padding: 14px; border: 1px solid var(--c-line); }
+  .txt { border-radius: 0 !important; border: 1px solid #9aa8bf !important; }
+  input.txt { font-size: calc(17px * var(--fs)) !important; }
+  textarea.txt { font-size: calc(16px * var(--fs)) !important; }
+  .qfoot { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+  .flag-btn { border-radius: 0; font-size: 12px; }
+  .flag-btn.on { background: #fff4d6; border-color: #e0b54a; color: #7a5600; }
+  .counter { font-size: 12px; color: #5b6b86; text-align: right; margin-top: 4px; }
+  /* 가짜 문제 프레임: 평소엔 숨어 있다가 한 프레임만 보인다 (진짜 문항과 똑같은 모양이어야 함) */
+  .ghost { position: absolute; inset: 0; background: #fff; padding: 22px 28px 26px; z-index: 5; visibility: hidden; pointer-events: none; }
+  .ghost.on { visibility: visible; }
+  .tt-canvas { display: inline-block; }
+
+  /* 답안 표기란 (OMR) */
+  .omr { position: sticky; top: 118px; background: #fff; border: 1px solid var(--c-line); }
+  .omr-list { max-height: calc(100vh - 250px); overflow-y: auto; }
+  .omr-row { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid #e3e8f0; font-size: 13px; }
+  .omr-row:nth-child(5n) { border-bottom-color: var(--c-line); }
+  .omr-row.current { background: #fff8db; }
+  .omr-row .n { width: 30px; text-align: right; padding-right: 6px; font-weight: 700; color: #24344f; cursor: pointer; font-variant-numeric: tabular-nums; flex: none; }
+  .omr-row .n:hover { text-decoration: underline; }
+  .omr-row.flagged .n { color: #b07800; }
+  .omr-row.flagged .n::after { content: "•"; margin-left: 2px; }
+  .bub { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #8a98b0; background: #fff; font: inherit; font-size: 11px; color: #4a5a76; display: grid; place-items: center; cursor: pointer; padding: 0; flex: none; }
+  .bub:hover { border-color: var(--c-sel); }
+  .bub.on { background: #1b2a44; border-color: #1b2a44; color: #fff; }
+  .omr-row .w { font-size: 12px; color: #8a98b0; cursor: pointer; padding: 2px 6px; border: 1px dashed #c3ccda; }
+  .omr-row .w.on { color: #1b2a44; border-style: solid; border-color: #8a98b0; background: var(--c-panel); }
+  .omr-legend { padding: 8px 10px; font-size: 11.5px; color: #5b6b86; border-top: 1px solid var(--c-line); background: var(--c-panel); line-height: 1.6; }
+
+  /* 맨 아래: 이동·제출 */
+  .cbt-foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8150; background: #eef1f6; border-top: 1px solid var(--c-line); }
+  .cbt-foot .inner { max-width: 1280px; margin: 0 auto; padding: 9px 18px; display: flex; align-items: center; gap: 8px; }
+  .cbt-foot .btn { border-radius: 0; font-weight: 700; padding: 9px 18px; border-color: #9aa8bf; }
+  .cbt-foot .btn.nav { background: #fff; min-width: 108px; }
+  .cbt-foot .btn.primary { background: var(--c-head); border-color: var(--c-head); min-width: 128px; }
+  .cbt-foot .btn.primary:hover { background: #22406e; }
+
+  /* AI 기기 경고 띠: 아래 막대 바로 위 */
+  .ai-band { position: fixed; left: 0; right: 0; bottom: 56px; z-index: 8100; background: #1b2340f0; color: #ffd4a8; font-size: 13px; font-weight: 600; padding: 7px 20px; text-align: center; letter-spacing: -.01em; pointer-events: none; }
+  body.has-band { padding-bottom: 98px; }
+
+  /* 시연 막대 (예시 시험에서만) */
+  .demo-bar { position: fixed; left: 16px; bottom: 104px; z-index: 8200; display: flex; gap: 6px; align-items: center; background: #fff; border: 1px solid var(--c-line); padding: 6px 8px; box-shadow: 0 6px 24px #0f172a1f; font-size: 13px; }
+  .demo-bar b { padding: 0 4px; color: var(--muted); font-weight: 600; }
+  .demo-bar .btn { border-radius: 0; }
+  .demo-bar button.on { background: var(--c-head); color: #fff; border-color: var(--c-head); }
+
+  /* 창 이탈·캡처 */
+  body.guarded .qarea, body.guarded .omr { filter: blur(14px); }
+  body.capture-block .qarea { visibility: hidden; }
+  #guard { z-index: 9200; }
+  #start-overlay { z-index: 9300; }
+  body.cbt .modal { border-radius: 0; padding: 0; overflow: hidden; border: 1px solid var(--c-head); }
+  body.cbt .modal h3 { background: var(--c-head); color: #fff; margin: 0; padding: 10px 16px; font-size: 15px; text-align: left; }
+  body.cbt .modal > :not(h3) { margin-left: 22px; margin-right: 22px; }
+  body.cbt .modal > :last-child { margin-bottom: 20px; }
+  body.cbt .modal > h3 + * { margin-top: 18px; }
+  body.cbt .modal .btn { border-radius: 0; }
+  body.cbt .modal .btn.primary { background: var(--c-head); border-color: var(--c-head); }
+  body.cbt .modal .btn.primary:hover { background: #22406e; }
+  body.cbt .modal.center > div:first-child { margin-top: 18px; }
+  .sum-table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 4px 0 10px; }
+  .sum-table th, .sum-table td { border: 1px solid var(--c-line); padding: 6px 10px; text-align: left; }
+  .sum-table th { background: var(--c-mark); width: 120px; font-weight: 600; }
+
+  @media (max-width: 980px) {
+    .cbt-who { display: none; }
+    .exam-main { grid-template-columns: 1fr; }
+    .omr { position: static; }
+    .omr-list { max-height: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .cbt-top { padding: 8px 12px; gap: 10px; }
+    .cbt-title b { font-size: 15px; }
+    .tbox { width: 140px; }
+    .timer { font-size: 20px; }
+    .cbt-tools { flex-wrap: wrap; gap: 8px 12px; padding: 6px 12px; }
+    .save, #fs-seg > span, #lay-seg > span { display: none; }
+    .qcard, .ghost { padding: 16px 14px 20px; }
+    .cbt-foot .btn.nav { min-width: 0; padding: 9px 12px; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<section class="qwrap">
+  <div class="panel-h">문제</div>
+  <div class="qarea" id="qarea"></div>
+</section>
+
+<aside class="omr">
+  <div class="panel-h">답안 표기란</div>
+  <div class="omr-list" id="qnav"></div>
+  <div class="omr-legend">번호를 누르면 그 문제로 이동합니다.<br>● 표시는 '나중에 다시 보기'입니다.</div>
+</aside>
+
+<footer class="cbt-foot">
+  <div class="inner">
+    <button class="btn nav" id="btn-unanswered" type="button">안 푼 문제</button>
+    <span class="grow"></span>
+    <button class="btn nav" id="btn-prev" type="button">◀ 이전</button>
+    <button class="btn nav" id="btn-next" type="button">다음 ▶</button>
+    <span class="grow"></span>
+    <button class="btn primary" id="btn-submit" type="button">답안 제출</button>
+  </div>
+</footer>
+
+{% if s.ai_notice_enabled %}<div class="ai-band">{{ s.ai_notice_text }} · {{ paper.student_no }} · #{{ paper.trace_code }}</div>{% endif %}
+
+<!-- 위반 시 가림막 -->
+<div class="modal-bg" id="guard">
+  <div class="modal center">
+    <div style="color:var(--warn)">{{ icon("alert", 44) }}</div>
+    <h3>시험 화면을 벗어났습니다</h3>
+    <p class="muted"></p>
+    <div class="row" style="justify-content:center">
+      <button class="btn primary">전체화면으로 돌아가기</button>
+      <button class="btn resume">시험 계속하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 재접속 시 전체화면 다시 켜기 -->
+<div class="modal-bg" id="start-overlay">
+  <div class="modal center">
+    <h3>시험을 이어서 봅니다</h3>
+    <p class="muted">{{ '전체화면으로 전환한 뒤 시작됩니다.' if s.require_fullscreen else '아래 버튼을 누르면 시작됩니다.' }}</p>
+    <button class="btn primary lg block" id="btn-begin">시험 화면 열기</button>
+  </div>
+</div>
+
+<!-- 제출 확인 -->
+<div class="modal-bg" id="submit-modal">
+  <div class="modal">
+    <h3>답안 제출</h3>
+    <div id="submit-summary"></div>
+    <p class="muted" style="font-size:13px">제출하면 다시 고칠 수 없습니다. 답안을 제출하시겠습니까?</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="submit-cancel">계속 풀기</button><button class="btn primary" id="submit-ok">제출</button></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/exam/watermark.js"></script>
+<script src="/static/exam/proctor.js"></script>
+<script src="/static/exam/temporal.js"></script>
+<script src="/static/process/recorder.js"></script>
+<script>
+const CFG = {{ config|tojson }};
+const S = CFG.settings, Q = CFG.questions, A = CFG.answers;
+// 한 화면에 한 문제: 교수가 켠 경우 학생이 바꿀 수 없다. 꺼져 있을 때만 '화면배치'로 고를 수 있다
+const LOCK_ONE = !!S.one_question_at_a_time;
+let ONE = LOCK_ONE || localStorage.getItem("cbt_layout") === "one";
+const LABEL = { mcq: "객관식", ox: "OX", short: "단답형", essay: "서술형" };
+const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥"];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let cur = Math.min(CFG.currentQ || 0, Q.length - 1), finished = false;
+// 서버 시계 기준으로 남은 시간 계산 (학생 PC 시계를 바꿔도 소용없게)
+let clockSkew = new Date(CFG.serverNow) - new Date(), deadline = new Date(CFG.deadline);
+const startedAt = Date.now();
+
+function ans(qid) { return A[qid] || (A[qid] = { response: "", flagged: false }); }
+
+// ---------------------------------------------------------------- 화면 그리기
+// 이중 중괄호로 감싼 부분은 시간 분할 표시 자리 (Temporal.mount 가 캔버스로 바꾼다)
+function rich(text) {
+  return String(text ?? "").split(/\{\{(.+?)\}\}/).map((part, k) => k % 2 ? `<span class="tt" data-t="${esc(part)}"></span>` : esc(part)).join("");
+}
+function qhead(q) {
+  return `<div class="qhead"><span class="num">${q.seq}.</span><span class="tag">${LABEL[q.qtype]}</span><span class="tag">${q.points}점</span></div>`;
+}
+function ghostLayer(q) {
+  if (!q.ghost) return "";
+  return `<div class="ghost" aria-hidden="true">
+    ${qhead(q)}
+    <div class="qtext">${CFG.guard ? esc(CFG.guard) + " " : ""}${esc(q.ghost.prompt)}</div>
+    ${q.ghost.choices.map((c, k) => `<div class="opt"><span class="mark">${k + 1}</span><span>${esc(c)}</span></div>`).join("")}
+  </div>`;
+}
+function renderQuestion(q, i) {
+  const a = ans(q.id);
+  let body = "";
+  if (q.qtype === "mcq") {
+    body = q.choices.map((c, k) => `<div class="opt ${a.response === String(k + 1) ? "sel" : ""}" data-v="${k + 1}"><span class="mark">${k + 1}</span><span>${rich(c)}</span></div>`).join("");
+  } else if (q.qtype === "ox") {
+    body = `<div class="ox-row">${["O", "X"].map(v => `<div class="opt ${a.response === v ? "sel" : ""}" data-v="${v}">${v}</div>`).join("")}</div>`;
+  } else if (q.qtype === "short") {
+    body = `<input type="text" class="txt" maxlength="200" placeholder="답을 입력하세요" value="${esc(a.response)}" style="padding:12px">`;
+  } else {
+    body = `<textarea class="txt" style="min-height:260px;line-height:1.7" placeholder="답안을 서술하세요">${esc(a.response)}</textarea><div class="counter"><span class="cc">${a.response.length}</span>자</div>`;
+  }
+  return `<div class="qcard" data-i="${i}" data-qid="${q.id}">
+    ${qhead(q)}
+    ${ghostLayer(q)}
+    <div class="qtext">${CFG.guard ? esc(CFG.guard) + " " : ""}${rich(q.prompt)}</div>
+    ${q.hint ? `<div class="ai-hint" aria-hidden="true">${esc(q.hint)}</div>` : ""}
+    ${body}
+    <div class="qfoot"><button class="btn sm flag-btn ${a.flagged ? "on" : ""}" data-act="flag">● 나중에 다시 보기</button></div>
+  </div>`;
+}
+
+function render() {
+  const area = document.getElementById("qarea");
+  area.innerHTML = ONE ? renderQuestion(Q[cur], cur) : Q.map(renderQuestion).join("");
+  Temporal.mount(area);
+  const ta = area.querySelector(".txt");
+  if (ONE && ta) setTimeout(() => ta.focus(), 30);
+  renderNav();
+}
+
+// 답안 표기란 (OMR): 객관식·OX 는 동그라미를 눌러 바로 표기, 단답·서술은 작성 여부만
+function omrCells(q, a) {
+  if (q.qtype === "mcq") return q.choices.map((_, k) => `<button type="button" class="bub ${a.response === String(k + 1) ? "on" : ""}" data-q="${q.id}" data-v="${k + 1}" aria-label="${q.seq}번 ${k + 1}">${k + 1}</button>`).join("");
+  if (q.qtype === "ox") return ["O", "X"].map(v => `<button type="button" class="bub ${a.response === v ? "on" : ""}" data-q="${q.id}" data-v="${v}">${v}</button>`).join("");
+  return `<span class="w ${a.response.trim() ? "on" : ""}">${a.response.trim() ? "작성함" : "미작성"}</span>`;
+}
+function renderNav() {
+  let n = 0;
+  document.getElementById("qnav").innerHTML = Q.map((q, i) => {
+    const a = ans(q.id), done = a.response.trim() !== "";
+    if (done) n++;
+    return `<div class="omr-row ${a.flagged ? "flagged" : ""} ${i === cur ? "current" : ""}" data-row="${i}">
+      <span class="n" data-go="${i}">${q.seq}</span>${omrCells(q, a)}</div>`;
+  }).join("");
+  document.getElementById("answered-n").textContent = n;
+  document.getElementById("unanswered-n").textContent = Q.length - n;
+  document.getElementById("btn-prev").disabled = cur <= 0;
+  document.getElementById("btn-next").disabled = cur >= Q.length - 1;
+}
+
+function go(i) {
+  if (i < 0 || i >= Q.length) return;
+  cur = i;
+  if (ONE) render();
+  else document.querySelector(`.qcard[data-i="${i}"]`).scrollIntoView({ behavior: "smooth", block: "center" });
+  renderNav();
+}
+
+// 객관식·OX 답 고르기 (문제 쪽 보기와 답안 표기란 어느 쪽에서 눌러도 같다)
+function choose(qid, v) {
+  const a = ans(qid);
+  a.response = a.response === v ? "" : v;
+  document.querySelectorAll(`.qcard[data-qid="${qid}"] .opt`).forEach(o => o.classList.toggle("sel", o.dataset.v === a.response));
+  renderNav(); save(qid);
+}
+
+// ---------------------------------------------------------------- 저장
+const timers = {};
+function setSave(text) { document.getElementById("save").textContent = text; }
+async function save(qid, extra) {
+  const a = ans(qid);
+  setSave("저장 중…");
+  try {
+    const r = await api("/exam/api/answer", { question_id: qid, response: a.response, flagged: a.flagged, ...(extra || {}) });
+    setSave("저장됨 " + r.saved_at);
+  } catch (e) {
+    setSave("저장 실패!");
+    toast(e.message, "bad");
+    if (/제출|다른 기기/.test(e.message)) finish();
+  }
+}
+function saveSoon(qid) { clearTimeout(timers[qid]); setSave("입력 중…"); timers[qid] = setTimeout(() => save(qid), 700); }
+function flushAll() { Object.keys(timers).forEach(qid => { clearTimeout(timers[qid]); save(+qid); delete timers[qid]; }); }
+
+document.getElementById("qarea").addEventListener("click", (e) => {
+  const card = e.target.closest(".qcard"); if (!card) return;
+  const qid = +card.dataset.qid, a = ans(qid);
+  if (!ONE) { cur = +card.dataset.i; }
+  const opt = e.target.closest(".opt");
+  if (opt) { choose(qid, opt.dataset.v); return; }
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "flag") { a.flagged = !a.flagged; e.target.classList.toggle("on", a.flagged); renderNav(); save(qid); }
+});
+document.getElementById("qarea").addEventListener("input", (e) => {
+  if (!e.target.classList.contains("txt")) return;
+  const card = e.target.closest(".qcard"), qid = +card.dataset.qid;
+  ans(qid).response = e.target.value;
+  const cc = card.querySelector(".cc"); if (cc) cc.textContent = e.target.value.length;
+  renderNav(); saveSoon(qid);
+});
+document.getElementById("qnav").addEventListener("click", (e) => {
+  const b = e.target.closest(".bub");
+  if (b) {
+    const i = Q.findIndex(q => q.id === +b.dataset.q);
+    if (ONE && i !== cur) { flushAll(); go(i); }
+    choose(+b.dataset.q, b.dataset.v); return;
+  }
+  const n = e.target.closest("[data-go], .w");
+  if (n) { flushAll(); go(+(n.dataset.go ?? n.closest(".omr-row").dataset.row)); }
+});
+document.getElementById("btn-prev").onclick = () => { flushAll(); go(cur - 1); };
+document.getElementById("btn-next").onclick = () => { flushAll(); go(cur + 1); };
+document.getElementById("btn-unanswered").onclick = () => {
+  const order = [...Q.keys()].map(k => (cur + 1 + k) % Q.length);
+  const i = order.find(k => !ans(Q[k].id).response.trim());
+  if (i === undefined) return toast("안 푼 문제가 없습니다");
+  flushAll(); go(i);
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("textarea, input")) return;
+  if (e.key === "ArrowRight") { flushAll(); go(cur + 1); }
+  if (e.key === "ArrowLeft") { flushAll(); go(cur - 1); }
+  if (!ONE) return;
+  const q = Q[cur];
+  if (q.qtype === "mcq" && /^[1-6]$/.test(e.key) && +e.key <= q.choices.length) choose(q.id, e.key);
+  if (q.qtype === "ox" && /^[ox]$/i.test(e.key)) choose(q.id, e.key.toUpperCase());
+});
+
+// ---------------------------------------------------------------- 글자 크기 · 화면 배치
+function setFs(v) {
+  document.body.style.setProperty("--fs", v);
+  localStorage.setItem("cbt_fs", v);
+  document.querySelectorAll("#fs-seg [data-fs]").forEach(b => b.classList.toggle("on", b.dataset.fs === String(v)));
+}
+document.getElementById("fs-seg").addEventListener("click", (e) => { const b = e.target.closest("[data-fs]"); if (b) setFs(b.dataset.fs); });
+setFs(["1", "1.25", "1.5"].includes(localStorage.getItem("cbt_fs")) ? localStorage.getItem("cbt_fs") : "1");
+function markLayout() { document.querySelectorAll("#lay-seg [data-lay]").forEach(b => b.classList.toggle("on", (b.dataset.lay === "one") === ONE)); }
+if (!LOCK_ONE) {
+  document.getElementById("lay-seg").hidden = false;
+  document.getElementById("lay-seg").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-lay]"); if (!b) return;
+    flushAll(); ONE = b.dataset.lay === "one"; localStorage.setItem("cbt_layout", b.dataset.lay);
+    markLayout(); render();
+    if (!ONE) go(cur);
+  });
+  markLayout();
+}
+if (document.querySelector(".ai-band")) document.body.classList.add("has-band");
+
+// ---------------------------------------------------------------- 시간
+function tick() {
+  const left = Math.max(0, Math.round((deadline - (new Date().getTime() + clockSkew)) / 1000));
+  const h = Math.floor(left / 3600), m = Math.floor(left % 3600 / 60), s = left % 60;
+  const el = document.getElementById("timer");
+  el.textContent = (h ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  el.className = "timer " + (left <= 60 ? "danger" : left <= 300 ? "warn" : "");
+  const total = Math.max(1, (deadline - startedAt - clockSkew) / 1000 + (Date.now() - startedAt) / 1000);
+  document.getElementById("time-bar").style.width = Math.min(100, left / total * 100) + "%";
+  if (left === 300) toast("5분 남았습니다", "bad", 5000);
+  if (left === 60) toast("1분 남았습니다. 곧 자동 제출됩니다", "bad", 6000);
+  if (left <= 0 && !finished) autoSubmit();
+}
+document.getElementById("deadline-label").textContent = `종료 ${CFG.deadline.slice(11, 16)}`;
+
+async function heartbeat() {
+  if (finished) return;
+  try {
+    const n = Q.filter(q => ans(q.id).response.trim()).length;
+    const r = await api("/exam/api/heartbeat", { current_q: cur, answered: n });
+    if (r.submitted) return finish();
+    deadline = new Date(r.deadline);
+    clockSkew = new Date(r.serverNow) - new Date();
+    updateViol(r.violations);
+  } catch (e) { if (/다른 기기/.test(e.message)) { toast(e.message, "bad", 8000); finish(); } }
+}
+
+// ---------------------------------------------------------------- 제출
+function openSubmit() {
+  flushAll();
+  const unanswered = Q.filter(q => !ans(q.id).response.trim()).map(q => q.seq);
+  const flagged = Q.filter(q => ans(q.id).flagged).map(q => q.seq);
+  document.getElementById("submit-summary").innerHTML = `<table class="sum-table">
+    <tr><th>전체 문제 수</th><td>${Q.length}</td></tr>
+    <tr><th>푼 문제 수</th><td>${Q.length - unanswered.length}</td></tr>
+    <tr><th>안 푼 문제</th><td style="${unanswered.length ? "color:var(--bad);font-weight:700" : ""}">${unanswered.length ? unanswered.join(", ") + "번" : "없음"}</td></tr>
+    ${flagged.length ? `<tr><th>다시 보기 표시</th><td>${flagged.join(", ")}번</td></tr>` : ""}
+  </table>`;
+  document.getElementById("submit-modal").classList.add("show");
+}
+document.getElementById("btn-submit").onclick = openSubmit;
+document.getElementById("submit-cancel").onclick = () => document.getElementById("submit-modal").classList.remove("show");
+document.getElementById("submit-ok").onclick = async () => {
+  flushAll();
+  await new Promise(r => setTimeout(r, 300));
+  try { await api("/exam/api/submit", { reason: "submit" }); } catch (e) { /* 이미 제출됨 */ }
+  finish();
+};
+async function autoSubmit() {
+  finished = true;
+  flushAll();
+  await new Promise(r => setTimeout(r, 400));
+  try { await api("/exam/api/submit", { reason: "auto_submit_time" }); } catch (e) { }
+  toast("시간이 끝나 자동 제출되었습니다", "bad", 6000);
+  setTimeout(() => location.href = "/exam/done", 800);
+}
+function finish() {
+  finished = true;
+  Proctor.deactivate();
+  location.href = "/exam/done";
+}
+
+function updateViol(n, limit) {
+  const el = document.getElementById("viol");
+  limit = limit ?? S.max_violations;
+  el.textContent = `위반 ${n}${limit ? "/" + limit : ""}`;
+  el.classList.toggle("bad", n > 0);
+}
+
+// ---------------------------------------------------------------- 시작
+Watermark.start(CFG.watermark, () => Proctor.send("watermark_tamper"));
+Proctor.init({
+  requireFullscreen: S.require_fullscreen, blockCopy: S.block_copy_paste,
+  onSubmitted: () => { toast("위반이 쌓여 자동 제출되었습니다", "bad", 6000); setTimeout(finish, 1200); },
+  onCount: (n, limit) => {
+    updateViol(n, limit);
+    if (limit && n >= limit - 1 && n < limit) toast(`경고: 한 번 더 위반하면 자동 제출됩니다`, "bad", 6000);
+  },
+});
+Temporal.setGhostRate(S.ghost_per_sec, S.ghost_cycle);
+render();
+// 답안 입력 기록 (features/process): 서술형·단답 칸의 입력 흐름만 기록
+if (window.ProcessRecorder) ProcessRecorder.start({ scope: "exam", keyOf: el => +el.closest(".qcard").dataset.qid });
+if (CFG.demo) {
+  const bar = document.createElement("div");
+  bar.className = "demo-bar";
+  bar.innerHTML = `<b>시연</b><button class="btn sm on" data-m="live">실제 화면</button><button class="btn sm" data-m="eye">사람 눈</button><button class="btn sm" data-m="camera">카메라 한 장</button><button class="btn sm" data-m="ghost">가짜 문제 순간</button>`;
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-m]"); if (!b) return;
+    bar.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    Temporal.show(b.dataset.m);
+    if (b.dataset.m === "ghost" && !document.querySelector(".ghost")) toast("이 문항에는 가짜 문제 프레임이 없습니다. 다른 문항으로 가 보세요.");
+  });
+  document.body.appendChild(bar);
+}
+setInterval(tick, 500); tick();
+setInterval(heartbeat, 10000);
+window.addEventListener("beforeunload", (e) => { if (!finished) { flushAll(); e.preventDefault(); e.returnValue = ""; } });
+
+function begin() {
+  document.getElementById("start-overlay").classList.remove("show");
+  Proctor.activate();
+}
+if (S.require_fullscreen && !Proctor.inFullscreen()) {
+  document.getElementById("start-overlay").classList.add("show");
+  document.getElementById("btn-begin").onclick = () => Proctor.requestFullscreen().then(begin);
+} else {
+  begin();
+}
+</script>
+{% endblock %}

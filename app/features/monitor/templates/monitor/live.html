@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}실시간 감독 · {{ exam.title }}{% endblock %}
+{% block head %}
+<style>
+  .proctor summary { cursor: pointer; list-style: none; }
+  .proctor summary::-webkit-details-marker { display: none; }
+  .proctor summary::before { content: '▸ '; color: var(--muted); }
+  .proctor[open] summary::before { content: '▾ '; }
+  .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .seat { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; position: relative; cursor: pointer; transition: transform .1s; }
+  .seat:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+  .seat.viol { border-color: #f5c2bd; background: #fffafa; }
+  .seat.viol2 { border: 2px solid var(--bad); background: var(--bad-soft); }
+  .seat.offline { opacity: .65; border-style: dashed; }
+  .seat.done { background: #f7fbf8; }
+  .seat .nm { font-weight: 800; }
+  .seat .no { font-size: 12px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+  .seat .bar { height: 6px; background: var(--surface-2); border-radius: 99px; margin: 9px 0 6px; overflow: hidden; }
+  .seat .bar i { display: block; height: 100%; background: var(--navy); }
+  .seat .meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .seat .badge { position: absolute; top: 10px; right: 10px; }
+  .seat .lastv { font-size: 12px; color: var(--bad); margin-top: 4px; font-weight: 650; }
+  .feed { max-height: 640px; overflow-y: auto; }
+  .feed .ev { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .feed .ev .t { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+  .feed .ev.s2 b { color: var(--bad); }
+  .filters button.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .big-timer { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  @keyframes flashbg { from { background: #ffd9d4; } to { background: transparent; } }
+  .ev.new { animation: flashbg 2s ease-out; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/admin">시험 관리</a> › <a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › 실시간 감독</div>
+<div class="page-head">
+  <div><h1 class="mb0">실시간 감독 <span class="chip ok dot live" id="live-chip">실시간</span></h1>
+    <p>{{ exam.course }} · 3초마다 갱신 · 학생 카드를 누르면 상세 기록</p></div>
+  <div class="row">
+    <div style="text-align:right"><small class="muted">종료까지</small><div class="big-timer" id="left">--:--</div></div>
+    <div class="stack" style="--gap:4px">
+      <div class="row" style="gap:4px"><button class="btn sm" data-ext="5">+5분</button><button class="btn sm" data-ext="10">+10분</button></div>
+      <button class="btn sm danger" id="btn-close">지금 시험 종료</button>
+    </div>
+  </div>
+</div>
+
+<div class="grid c4" style="margin-bottom:18px;grid-template-columns:repeat(5,1fr)">
+  <div class="stat"><div class="label">대기·미입장</div><div class="value" id="c-waiting">-</div></div>
+  <div class="stat"><div class="label">응시 중</div><div class="value" style="color:var(--info)" id="c-in">-</div></div>
+  <div class="stat"><div class="label">연결 끊김</div><div class="value" style="color:var(--warn)" id="c-off">-</div></div>
+  <div class="stat"><div class="label">위반 있음</div><div class="value" style="color:var(--bad)" id="c-flag">-</div><div class="sub">AI 함정 <b id="c-trap">0</b>명</div></div>
+  <div class="stat"><div class="label">제출</div><div class="value" style="color:var(--ok)" id="c-sub">-</div></div>
+</div>
+
+<details class="card proctor" style="margin-bottom:18px">
+  <summary><b>현장 감독 체크리스트 · AI 안경</b> <small class="muted">화면 쪽 장치만으로는 다 막을 수 없어 교실에서 함께 확인할 것</small></summary>
+  <div class="grid c2" style="margin-top:12px;gap:6px 24px">
+    <label class="check"><input type="checkbox"><div><b>안경 테 확인</b><small class="muted">경첩·다리가 유난히 두껍거나 코받침 위(브리지)가 큰 테, 렌즈 옆 작은 구멍(카메라)</small></div></label>
+    <label class="check"><input type="checkbox"><div><b>표시등 확인</b><small class="muted">촬영 중 켜지는 테 앞쪽 작은 불빛. 시험 중 깜박이면 바로 확인</small></div></label>
+    <label class="check"><input type="checkbox"><div><b>카메라 가리기</b><small class="muted">도수 안경을 뺏기 어려우면 테 카메라 부분에 마스킹 테이프를 붙이게 함</small></div></label>
+    <label class="check"><input type="checkbox"><div><b>행동 관찰</b><small class="muted">혼잣말·중얼거림, 화면을 오래 정면 응시한 뒤 위쪽(안경 화면)으로 시선, 귀 쪽 손짓</small></div></label>
+    <label class="check"><input type="checkbox"><div><b>휴대폰·이어폰 보관</b><small class="muted">안경과 연결되는 휴대폰을 가방에 넣어 앞쪽에 보관</small></div></label>
+    <label class="check"><input type="checkbox"><div><b>위반 기록과 대조</b><small class="muted">AI 함정 보기 선택·함정 단어가 뜬 학생의 자리부터 확인</small></div></label>
+  </div>
+</details>
+
+<div class="grid side">
+  <div>
+    <div class="row filters" style="margin-bottom:12px;gap:6px">
+      <button class="btn sm active" data-f="all">전체</button>
+      <button class="btn sm" data-f="viol">위반 있음</button>
+      <button class="btn sm" data-f="in">응시 중</button>
+      <button class="btn sm" data-f="off">연결 끊김</button>
+      <button class="btn sm" data-f="wait">미입장</button>
+      <button class="btn sm" data-f="done">제출</button>
+      <input type="search" id="q" placeholder="이름·학번 검색" style="width:180px;margin-left:auto;padding:6px 10px">
+    </div>
+    <div class="board" id="board"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>위반 기록</h3><label class="row" style="gap:4px;font-size:13px"><input type="checkbox" id="sound" style="width:auto"> 소리</label></div>
+    <div class="feed" id="feed"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="seat-modal"><div class="modal">
+  <h3 id="sm-title"></h3><p class="muted" id="sm-sub"></p>
+  <div class="row" style="gap:6px">
+    <a class="btn" id="sm-detail">상세 기록 보기</a>
+    <button class="btn danger" id="sm-force">강제 제출</button>
+    <button class="btn" id="sm-reopen">재응시 허용</button>
+    <button class="btn ghost" onclick="this.closest('.modal-bg').classList.remove('show')">닫기</button>
+  </div>
+</div></div>
+
+<script>
+const EXAM = {{ exam.id }};
+let state = {{ state|tojson }}, filter = "all", lastFeedId = state.feed.length ? state.feed[0].id : 0, selected = null;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function seatClass(p) {
+  if (p.status === "submitted" || p.status === "graded") return "done";
+  if (p.offline) return "offline";
+  return p.violation_count >= 3 || p.ai_trap ? "viol2" : p.violation_count ? "viol" : "";
+}
+function badge(p) {
+  if (p.status === "submitted" || p.status === "graded") return '<span class="chip ok">제출</span>';
+  if (p.status === "in_progress") return p.offline ? '<span class="chip warn">끊김</span>' : '<span class="chip info dot live">응시</span>';
+  return '<span class="chip">미입장</span>';
+}
+function match(p) {
+  const q = document.getElementById("q").value.trim();
+  if (q && !(p.name.includes(q) || p.student_no.includes(q))) return false;
+  const done = p.status === "submitted" || p.status === "graded";
+  return filter === "all" || (filter === "viol" && (p.violation_count || p.ai_trap)) || (filter === "in" && p.status === "in_progress" && !p.offline)
+    || (filter === "off" && p.offline) || (filter === "wait" && !done && p.status !== "in_progress") || (filter === "done" && done);
+}
+function render() {
+  const c = state.counts;
+  document.getElementById("c-waiting").textContent = c.waiting; document.getElementById("c-in").textContent = c.in_progress;
+  document.getElementById("c-off").textContent = c.offline; document.getElementById("c-flag").textContent = c.flagged; document.getElementById("c-trap").textContent = c.ai_trap;
+  document.getElementById("c-sub").textContent = c.submitted;
+  document.getElementById("board").innerHTML = state.papers.filter(match).map(p => `
+    <div class="seat ${seatClass(p)}" data-id="${p.id}">
+      <span class="badge">${badge(p)}</span>
+      <div class="nm">${esc(p.name)}</div><div class="no">${esc(p.student_no)} · #${esc(p.trace_code)}</div>
+      <div class="bar"><i style="width:${p.total ? p.answered / p.total * 100 : 0}%"></i></div>
+      <div class="meta"><span>${p.answered}/${p.total} 답함${p.status === "in_progress" ? ` · ${p.current_q + 1}번 보는 중` : ""}</span>
+        <span style="color:${p.violation_count ? "var(--bad)" : "inherit"};font-weight:${p.violation_count ? 800 : 400}">위반 ${p.violation_count}</span></div>
+      ${p.ai_trap ? `<div class="lastv" style="color:var(--bad);font-weight:800">AI 함정 ${p.ai_trap}건</div>` : ""}
+      ${p.last_violation_label ? `<div class="lastv">최근: ${esc(p.last_violation_label)}</div>` : ""}
+      ${p.score !== null && p.score !== undefined ? `<div class="meta" style="margin-top:4px"><span>점수</span><b>${p.score} / ${p.max_score}</b></div>` : ""}
+    </div>`).join("") || '<div class="empty">해당하는 학생이 없습니다</div>';
+  document.getElementById("feed").innerHTML = state.feed.map(e => `
+    <div class="ev s${e.severity} ${e.id > lastFeedId ? "new" : ""}"><span class="t">${e.created_at.slice(11, 19)}</span>
+      <div><b>${esc(e.name)}</b> <small class="muted">${esc(e.student_no)}</small><br>${esc(e.label)}${e.detail && e.detail !== e.label ? ` <small class="muted">· ${esc(e.detail)}</small>` : ""}</div></div>`).join("")
+    || '<div class="empty">아직 위반 기록이 없습니다</div>';
+}
+let beepCtx;
+function beep() {
+  if (!document.getElementById("sound").checked) return;
+  beepCtx = beepCtx || new AudioContext(); const o = beepCtx.createOscillator(), g = beepCtx.createGain();
+  o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(beepCtx.destination); o.start(); o.stop(beepCtx.currentTime + .15);
+}
+async function poll() {
+  try {
+    const prevTop = state.feed.length ? state.feed[0].id : 0;
+    state = await api(`/monitor/api/${EXAM}/live`);
+    const top = state.feed.length ? state.feed[0].id : 0;
+    if (top > prevTop && state.feed[0].severity >= 2) beep();
+    render(); lastFeedId = top;
+    document.getElementById("live-chip").className = "chip ok dot live";
+  } catch (e) { document.getElementById("live-chip").className = "chip bad dot"; }
+}
+let leftSec = state.seconds_left + 1;
+function tick() {
+  leftSec = Math.max(0, leftSec - 1);
+  const h = Math.floor(leftSec / 3600), m = Math.floor(leftSec % 3600 / 60), s = leftSec % 60;
+  document.getElementById("left").textContent = state.phase === "after" ? "종료됨" : leftSec > 2 * 86400 ? "상시" : (h ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+}
+tick(); setInterval(tick, 1000);
+setInterval(async () => { await poll(); leftSec = state.seconds_left; }, 3000);
+
+document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => {
+  filter = b.dataset.f; document.querySelectorAll("[data-f]").forEach(x => x.classList.toggle("active", x === b)); render();
+});
+document.getElementById("q").oninput = render;
+document.querySelectorAll("[data-ext]").forEach(b => b.onclick = async () => {
+  const r = await api(`/monitor/${EXAM}/extend`, { minutes: +b.dataset.ext }); toast(`종료 시각을 ${r.end_at.slice(11)} 로 늦췄습니다`, "ok"); poll();
+});
+document.getElementById("btn-close").onclick = async () => {
+  if (!confirm("지금 시험을 종료할까요? 응시 중인 학생은 10초 안에 자동 제출됩니다.")) return;
+  await api(`/monitor/${EXAM}/close`, {}); toast("시험을 종료했습니다", "ok"); poll();
+};
+document.getElementById("board").onclick = (e) => {
+  const seat = e.target.closest(".seat"); if (!seat) return;
+  selected = state.papers.find(p => p.id === +seat.dataset.id);
+  document.getElementById("sm-title").textContent = `${selected.name} (${selected.student_no})`;
+  document.getElementById("sm-sub").textContent = `추적 코드 #${selected.trace_code} · 위반 ${selected.violation_count}회 · ${selected.answered}/${selected.total} 답함`;
+  document.getElementById("sm-detail").href = `/monitor/${EXAM}/paper/${selected.id}`;
+  document.getElementById("seat-modal").classList.add("show");
+};
+document.getElementById("sm-force").onclick = async () => {
+  if (!confirm(`${selected.name} 학생 답안을 지금 강제로 제출할까요?`)) return;
+  await api(`/monitor/paper/${selected.id}/force-submit`, {}); toast("강제 제출했습니다", "ok");
+  document.getElementById("seat-modal").classList.remove("show"); poll();
+};
+document.getElementById("sm-reopen").onclick = async () => {
+  if (!confirm(`${selected.name} 학생이 다시 응시할 수 있게 할까요? (위반 횟수 초기화)`)) return;
+  await api(`/monitor/paper/${selected.id}/reopen`, {}); toast("재응시를 허용했습니다", "ok");
+  document.getElementById("seat-modal").classList.remove("show"); poll();
+};
+render();
+</script>
+{% endblock %}

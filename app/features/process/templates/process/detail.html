@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}{{ paper.student_name }} 작성 과정{% endblock %}
+{% block head %}
+<style>
+  .tlsvg { width: 100%; background: #fafbfd; border: 1px solid var(--line); border-radius: 10px; }
+  .tlsvg g.row { cursor: pointer; }
+  .replay { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-height: 80px; white-space: pre-wrap; line-height: 1.7; }
+  .legend { font-size: 12px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/admin/exams/{{ exam.id }}">{{ exam.title }}</a> › <a href="/process/{{ exam.id }}">작성 과정 분석</a> › {{ paper.student_name }}</div>
+<div class="page-head">
+  <div><h1 class="mb0">{{ paper.student_name }} <small class="muted mono">{{ paper.student_no }}</small></h1>
+    <p>답안 입력 기록 · 창 전환 {{ blurs }}회</p></div>
+  <div class="row" style="gap:6px">
+    <a class="btn" href="/monitor/{{ exam.id }}/paper/{{ paper.id }}">답안 · 채점</a>
+  </div>
+</div>
+
+{% if a.flags %}<div class="alert warn">{% for f in a.flags %}<div>{{ f }}</div>{% endfor %}</div>{% endif %}
+
+<div class="grid c3" style="margin-bottom:16px">
+  <div class="stat"><div class="label">전체 입력 / 지운 글자</div><div class="value" style="font-size:22px">{{ a.total_typed }}자 / {{ a.total_deleted }}자</div>
+    <div class="sub">지운 비율 {{ ((a.total_deleted / a.total_typed * 100)|round|int) if a.total_typed else '-' }}% · 스스로 쓴 답안은 보통 5% 이상</div></div>
+  <div class="stat"><div class="label">긴 멈춤 뒤 무수정 연속 입력</div><div class="value" style="font-size:22px">{{ a.bursts|length }}회</div>
+    <div class="sub">전체 입력의 {{ (a.burst_share * 100)|round|int }}% · 15초 이상 멈춘 뒤 40자 이상</div></div>
+  <div class="stat"><div class="label">창 전환</div><div class="value" style="font-size:22px">{{ blurs }}회</div><div class="sub">타임라인의 빨간 점선</div></div>
+</div>
+
+<div class="card">
+  {% if view.segs %}
+  <svg class="tlsvg" id="tl"></svg>
+  <div class="legend">
+    <span><span style="color:#3b82f6">■</span> 입력</span>
+    <span><span style="color:#f59e0b">■</span> 긴 멈춤 뒤 무수정 연속 입력</span>
+    <span><span style="color:#dc2626">■</span> 한 번에 많이 입력</span>
+    <span><span style="color:#dc2626">┆</span> 창 전환</span>
+    <span>문항 줄을 누르면 아래에서 재생합니다</span>
+  </div>
+  <div style="margin-top:18px">
+    <div class="row between">
+      <b id="rp-title"></b>
+      <div class="row" style="gap:6px">
+        <button class="btn sm" data-speed="10">▶ 10배속</button>
+        <button class="btn sm" data-speed="30">▶ 30배속</button>
+        <button class="btn sm" id="rp-final">최종</button>
+      </div>
+    </div>
+    <input type="range" id="rp-range" min="0" step="500" style="margin:10px 0">
+    <div class="replay" id="rp-text"></div>
+    <small class="muted" id="rp-stat" style="display:block;margin-top:6px"></small>
+    <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">문제 보기</summary><p id="rp-prompt" style="white-space:pre-wrap"></p></details>
+  </div>
+  {% else %}
+  <p class="muted mb0">입력 기록이 없습니다. (글로 쓰는 문항이 없거나, 아직 입력하지 않았거나, 기록 기능이 생기기 전에 응시했습니다.)</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if view.segs %}
+<script>
+const V = {{ view|tojson }};
+const W = 1000, ROW = 26, LEFT = 64;
+const mmss = (ms) => String(Math.floor(ms / 60000)).padStart(2, "0") + ":" + String(Math.floor(ms % 60000 / 1000)).padStart(2, "0");
+const x = (ms) => ms / V.end * W;
+let cur = 0, t = V.end, speed = 0, timer = null;
+
+function replay(q, until) {
+  let text = "";
+  for (const s of V.segs) {
+    if (s.q !== q || s.t0 > until) continue;
+    let ins = s.i;
+    if (until < s.t1 && s.t1 > s.t0) ins = s.i.slice(0, Math.round(s.i.length * (until - s.t0) / (s.t1 - s.t0)));
+    text = text.slice(0, s.p) + ins + text.slice(s.p + s.d);
+  }
+  return text;
+}
+const inBurst = (s) => V.bursts.some(b => b.q === s.q && s.t0 >= b.t0 && s.t1 <= b.t1);
+const esc = (v) => String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function draw() {
+  const H = V.rows.length * ROW + 26;
+  let svg = "";
+  V.rows.forEach((r, i) => {
+    svg += `<g class="row" data-i="${i}" transform="translate(${LEFT}, ${i * ROW + 4})">
+      <rect x="0" y="0" width="${W}" height="${ROW - 6}" fill="${i === cur ? "#e0e7ff" : "#fff"}" stroke="#e5e7eb"/>
+      <text x="-8" y="${ROW - 12}" font-size="12" text-anchor="end" fill="#555">${esc(r.label)}</text>`;
+    for (const s of V.segs.filter(s => s.q === r.q)) {
+      const del = s.x + (s.k ? 0 : s.d);
+      svg += `<rect x="${x(s.t0)}" y="3" width="${Math.max(1.5, x(s.t1) - x(s.t0))}" height="${ROW - 12}" fill="${s.b ? "#dc2626" : inBurst(s) ? "#f59e0b" : "#3b82f6"}"><title>${mmss(s.t0)}~${mmss(s.t1)} · ${s.i.length}자 입력${del ? ` · ${del}자 지움` : ""}</title></rect>`;
+    }
+    svg += `</g>`;
+  });
+  svg += `<g transform="translate(${LEFT}, 0)">`;
+  for (const b of V.blurs) svg += `<line x1="${x(b)}" x2="${x(b)}" y1="0" y2="${V.rows.length * ROW}" stroke="#dc2626" stroke-dasharray="3 2"><title>창 전환 ${mmss(b)}</title></line>`;
+  svg += `<line x1="${x(t)}" x2="${x(t)}" y1="0" y2="${V.rows.length * ROW}" stroke="#111" stroke-width="1.5"/>`;
+  [0, .25, .5, .75, 1].forEach(f => svg += `<text x="${f * W}" y="${V.rows.length * ROW + 16}" font-size="11" fill="#888" text-anchor="${f === 1 ? "end" : f === 0 ? "start" : "middle"}">${mmss(f * V.end)}</text>`);
+  svg += `</g>`;
+  const el = document.getElementById("tl");
+  el.setAttribute("viewBox", `0 0 ${W + LEFT + 10} ${H}`);
+  el.innerHTML = svg;
+
+  const r = V.rows[cur], st = V.stats[String(r.q)] || {};
+  document.getElementById("rp-title").textContent = `${r.label} 작성 과정 재생 · ${mmss(t)}`;
+  const text = replay(r.q, t);
+  document.getElementById("rp-text").innerHTML = text ? esc(text) : '<span class="muted">(아직 입력 없음)</span>';
+  document.getElementById("rp-prompt").textContent = r.prompt;
+  document.getElementById("rp-range").value = t;
+  document.getElementById("rp-stat").textContent =
+    `입력 ${st.typed ?? 0}자 · 지움 ${st.deleted ?? 0}자 (${Math.round((st.revision_rate || 0) * 100)}%) · 중간 고침 ${st.back_edits ?? 0}회 · ` +
+    `입력 속도 ${st.cpm ?? "-"}자/분 · 작성 ${st.first_ms != null ? mmss(st.first_ms) + "~" + mmss(st.last_ms) : "-"}` +
+    (st.matches_answer === false ? " · ※ 재생 결과가 제출 답안과 다릅니다 (기록 누락 가능)" : "");
+  document.querySelectorAll("[data-speed]").forEach(b => {
+    const v = +b.dataset.speed;
+    b.textContent = speed === v ? "멈춤" : `▶ ${v}배속`;
+    b.classList.toggle("primary", speed === v);
+  });
+}
+
+function play(v) {
+  clearInterval(timer);
+  if (speed === v) { speed = 0; draw(); return; }
+  const st = V.stats[String(V.rows[cur].q)] || {};
+  if (t >= V.end) t = Math.max(0, (st.first_ms ?? 0) - 2000);
+  speed = v;
+  timer = setInterval(() => {
+    t += 100 * speed;
+    if (t >= V.end) { t = V.end; speed = 0; clearInterval(timer); }
+    draw();
+  }, 100);
+  draw();
+}
+
+document.getElementById("rp-range").max = V.end;
+document.getElementById("rp-range").addEventListener("input", (e) => { clearInterval(timer); speed = 0; t = +e.target.value; draw(); });
+document.getElementById("rp-final").onclick = () => { clearInterval(timer); speed = 0; t = V.end; draw(); };
+document.querySelectorAll("[data-speed]").forEach(b => b.onclick = () => play(+b.dataset.speed));
+document.getElementById("tl").addEventListener("click", (e) => {
+  const g = e.target.closest("g.row");
+  if (g) { cur = +g.dataset.i; draw(); }
+});
+// 의심 표시가 있는 문항부터 보여 준다
+const firstFlag = V.rows.findIndex(r => V.segs.some(s => s.q === r.q && (s.b || inBurst(s))));
+if (firstFlag >= 0) cur = firstFlag;
+draw();
+</script>
+{% endif %}
+{% endblock %}

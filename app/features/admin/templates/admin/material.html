@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ m.title }}{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/admin">시험 관리</a> › <a href="/admin/exams/{{ exam.id }}#materials">{{ exam.title }}</a> › 강의자료</div>
+<div class="page-head"><div><h1>{{ m.title }}</h1><p>{{ m.content|length }}자 · {{ '파일' if m.source == 'file' else '붙여넣기' }} · {{ m.created_at|dt }}</p></div>
+<a class="btn" href="/admin/exams/{{ exam.id }}#materials">돌아가기</a></div>
+<div class="card"><pre style="white-space:pre-wrap;font-family:inherit;margin:0">{{ m.content }}</pre></div>
+{% endblock %}

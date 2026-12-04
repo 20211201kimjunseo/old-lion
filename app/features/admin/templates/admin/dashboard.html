@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}시험 관리{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>시험 관리</h1>
+    <p>시험을 만들고, AI 로 학생별 시험지를 출제하고, 응시와 채점을 관리합니다.</p>
+  </div>
+  <a class="btn primary lg" href="/admin/exams/new">＋ 새 시험 만들기</a>
+</div>
+
+<div class="grid c4" style="margin-bottom:22px">
+  <div class="stat"><div class="label">전체 시험</div><div class="value">{{ totals.exams }}</div></div>
+  <div class="stat"><div class="label">지금 진행 중</div><div class="value" style="color:var(--ok)">{{ totals.open }}</div></div>
+  <div class="stat"><div class="label">예정된 시험</div><div class="value">{{ totals.upcoming }}</div></div>
+  <div class="stat"><div class="label">등록 학생 (연인원)</div><div class="value">{{ totals.students }}</div></div>
+</div>
+
+{% if exams %}
+<div class="table-wrap">
+  <table class="table">
+    <thead><tr>
+      <th>시험</th><th>일시</th><th>상태</th><th class="num">문항</th><th class="num">학생</th><th class="num">시험지</th><th class="num">제출</th><th>응시 코드</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for e in exams %}{% set s = e.summary %}
+      <tr>
+        <td><a href="/admin/exams/{{ e.id }}"><b>{{ e.title }}</b></a>{% if e.is_sample %} <span class="chip brand">예시 · 모두 공유</span>{% endif %}<br><small>{{ e.course or '과목 미정' }}</small></td>
+        <td>{% if e.is_sample %}언제든 응시<br><small>응시 {{ e.duration_min }}분</small>{% else %}{{ e.start_at|dt('%m/%d (%a) %H:%M') }}<br><small>~ {{ e.end_at|dt('%H:%M') }} · {{ e.duration_min }}분</small>{% endif %}</td>
+        <td>
+          {% if s.phase == 'open' %}<span class="chip ok dot live">진행 중</span>
+          {% elif s.phase == 'before' %}<span class="chip info dot">시작 전</span>
+          {% else %}<span class="chip dot">종료</span>{% endif %}
+        </td>
+        <td class="num">{{ s.questions }}</td>
+        <td class="num">{{ s.students }}</td>
+        <td class="num">{% if s.students %}<span class="chip {{ 'ok' if s.papers_ready >= s.students else 'warn' }}">{{ s.papers_ready }}/{{ s.students }}</span>{% else %}-{% endif %}</td>
+        <td class="num">{{ s.submitted }}{% if s.in_progress %} <small>(+{{ s.in_progress }} 응시 중)</small>{% endif %}</td>
+        <td><code style="font-size:15px;font-weight:700;letter-spacing:.08em">{{ e.access_code }}</code></td>
+        <td class="num"><a class="btn sm" href="/admin/exams/{{ e.id }}">열기</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card empty">
+  <div class="icon">{{ icon("inbox", 32) }}</div>
+  <h3>아직 만든 시험이 없습니다</h3>
+  <p>새 시험을 만들고 문항 구성과 강의자료를 넣으면 AI 가 학생별 시험지를 출제합니다.</p>
+  <a class="btn primary" href="/admin/exams/new">첫 시험 만들기</a>
+</div>
+{% endif %}
+{% endblock %}
