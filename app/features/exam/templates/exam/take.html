@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+{% block title %}{{ exam.title }} 응시 중{% endblock %}
+{% block topbar %}
+<header class="xbar">
+  <div class="inner">
+    <div class="title">{{ exam.title }}<small>{{ paper.student_no }} {{ paper.student_name }}</small></div>
+    <span class="viol" id="viol">위반 {{ paper.violation_count }}{% if s.max_violations %}/{{ s.max_violations }}{% endif %}</span>
+    <div class="timer" id="timer">--:--</div>
+    <div class="save" id="save">자동 저장됨</div>
+    <button class="btn primary" id="btn-submit">제출</button>
+  </div>
+</header>
+{% endblock %}
+{% block main_class %}exam-main{% endblock %}
+{% block head %}
+<style>
+  body { background: #eef0f6; user-select: none; -webkit-user-select: none; }
+  textarea, input { user-select: text; -webkit-user-select: text; }
+  .xbar { position: sticky; top: 0; z-index: 100; background: var(--navy); color: #fff; }
+  .xbar .inner { max-width: 1200px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 18px; }
+  .xbar .title { font-weight: 800; }
+  .xbar .title small { color: #aab3d1; font-weight: 500; margin-left: 6px; }
+  .timer { margin-left: auto; font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .timer.warn { color: #ffb35c; }
+  .timer.danger { color: #ff6b5b; animation: pulse 1s infinite; }
+  .xbar .save { font-size: 12px; color: #aab3d1; min-width: 90px; text-align: right; }
+  .xbar .viol { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #ffffff1a; }
+  .xbar .viol.bad { background: var(--bad); color: #fff; }
+  .exam-main { max-width: 1200px; margin: 0 auto; padding: 22px 20px 90px; display: grid; grid-template-columns: 230px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .exam-main { grid-template-columns: 1fr; } }
+  .navcard { position: sticky; top: 76px; }
+  .qnav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .qnav button { aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); background: #fff; font: inherit; font-weight: 700; cursor: pointer; position: relative; }
+  .qnav button.answered { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .qnav button.current { outline: 3px solid var(--brand); outline-offset: 1px; }
+  .qnav button.flagged::after { content: ""; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--brand); border: 2px solid #fff; }
+  .legend { font-size: 12px; color: var(--muted); margin-top: 10px; display: grid; gap: 3px; }
+  .qcard { background: #fff; border-radius: var(--radius); border: 1px solid var(--line); padding: 28px 30px; min-height: 360px; position: relative; }
+  .qcard + .qcard { margin-top: 16px; }
+  .qhead { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .qhead .num { font-size: 20px; font-weight: 900; }
+  .qtext { font-size: 17px; line-height: 1.75; white-space: pre-wrap; margin-bottom: 20px; }
+  .opt { display: flex; gap: 12px; align-items: flex-start; padding: 13px 16px; border: 2px solid var(--line); border-radius: 12px; margin-bottom: 9px; cursor: pointer; font-size: 16px; transition: border-color .1s, background .1s; }
+  .opt:hover { border-color: #c8cde0; }
+  .opt.sel { border-color: var(--brand); background: var(--brand-soft); }
+  .opt .mark { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #c8cde0; display: grid; place-items: center; font-weight: 800; font-size: 14px; flex: none; }
+  .opt.sel .mark { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .ox-row { display: flex; gap: 14px; }
+  .ox-row .opt { flex: 1; justify-content: center; font-size: 30px; font-weight: 900; padding: 22px; }
+  .qfoot { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
+  .flag-btn.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-ink); }
+  .counter { font-size: 12px; color: var(--muted); text-align: right; margin-top: 4px; }
+  /* AI 기기 경고 띠 */
+  .ai-band { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8100; background: #1b2340f0; color: #ffd4a8; font-size: 13px; font-weight: 600; padding: 9px 20px; text-align: center; letter-spacing: -.01em; pointer-events: none; }
+  /* 창을 벗어나면 문제를 흐리게 */
+  body.guarded .qarea { filter: blur(14px); }
+  body.capture-block .qarea { visibility: hidden; }
+  #guard { z-index: 9200; }
+  #start-overlay { z-index: 9300; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<aside class="card navcard">
+  <div class="row between" style="margin-bottom:10px"><b>문항</b><small class="muted"><span id="answered-n">0</span> / {{ config.questions|length }} 답함</small></div>
+  <div class="qnav" id="qnav"></div>
+  <div class="legend">
+    <span>■ 답함 &nbsp; □ 안 함</span>
+    <span><span style="color:var(--brand)">●</span> 나중에 다시 보기</span>
+  </div>
+  <hr>
+  <div class="progress"><i id="time-bar" style="width:100%"></i></div>
+  <small class="muted" id="deadline-label"></small>
+</aside>
+
+<section class="qarea" id="qarea"></section>
+
+{% if s.ai_notice_enabled %}<div class="ai-band">⚠ {{ s.ai_notice_text }} · {{ paper.student_no }} · #{{ paper.trace_code }}</div>{% endif %}
+
+<!-- 위반 시 가림막 -->
+<div class="modal-bg" id="guard">
+  <div class="modal center">
+    <div style="font-size:42px">⚠️</div>
+    <h3>시험 화면을 벗어났습니다</h3>
+    <p class="muted"></p>
+    <div class="row" style="justify-content:center">
+      <button class="btn primary">전체화면으로 돌아가기</button>
+      <button class="btn resume">시험 계속하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 재접속 시 전체화면 다시 켜기 -->
+<div class="modal-bg" id="start-overlay">
+  <div class="modal center">
+    <h3>시험을 이어서 봅니다</h3>
+    <p class="muted">{{ '전체화면으로 전환한 뒤 시작됩니다.' if s.require_fullscreen else '아래 버튼을 누르면 시작됩니다.' }}</p>
+    <button class="btn primary lg block" id="btn-begin">시험 화면 열기</button>
+  </div>
+</div>
+
+<!-- 제출 확인 -->
+<div class="modal-bg" id="submit-modal">
+  <div class="modal">
+    <h3>답안을 제출할까요?</h3>
+    <p id="submit-summary"></p>
+    <p class="muted" style="font-size:13px">제출하면 다시 고칠 수 없습니다.</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="submit-cancel">계속 풀기</button><button class="btn primary" id="submit-ok">제출하기</button></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/exam/watermark.js"></script>
+<script src="/static/exam/proctor.js"></script>
+<script>
+const CFG = {{ config|tojson }};
+const S = CFG.settings, Q = CFG.questions, A = CFG.answers;
+const ONE = S.one_question_at_a_time;
+const LABEL = { mcq: "객관식", ox: "OX", short: "단답형", essay: "서술형" };
+const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥"];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let cur = Math.min(CFG.currentQ || 0, Q.length - 1), finished = false;
+// 서버 시계 기준으로 남은 시간 계산 (학생 PC 시계를 바꿔도 소용없게)
+let clockSkew = new Date(CFG.serverNow) - new Date(), deadline = new Date(CFG.deadline);
+const startedAt = Date.now();
+
+function ans(qid) { return A[qid] || (A[qid] = { response: "", flagged: false }); }
+
+// ---------------------------------------------------------------- 화면 그리기
+function renderQuestion(q, i) {
+  const a = ans(q.id);
+  let body = "";
+  if (q.qtype === "mcq") {
+    body = q.choices.map((c, k) => `<div class="opt ${a.response === String(k + 1) ? "sel" : ""}" data-v="${k + 1}"><span class="mark">${k + 1}</span><span>${esc(c)}</span></div>`).join("");
+  } else if (q.qtype === "ox") {
+    body = `<div class="ox-row">${["O", "X"].map(v => `<div class="opt ${a.response === v ? "sel" : ""}" data-v="${v}">${v}</div>`).join("")}</div>`;
+  } else if (q.qtype === "short") {
+    body = `<input type="text" class="txt" maxlength="200" placeholder="답을 입력하세요" value="${esc(a.response)}" style="font-size:17px;padding:14px">`;
+  } else {
+    body = `<textarea class="txt" style="min-height:260px;font-size:16px;line-height:1.7" placeholder="답안을 서술하세요">${esc(a.response)}</textarea><div class="counter"><span class="cc">${a.response.length}</span>자</div>`;
+  }
+  return `<div class="qcard" data-i="${i}" data-qid="${q.id}">
+    <div class="qhead"><span class="num">${q.seq}.</span><span class="chip">${LABEL[q.qtype]}</span><span class="chip">${q.points}점</span></div>
+    <div class="qtext">${esc(q.prompt)}</div>
+    ${body}
+    <div class="qfoot">
+      <button class="btn sm flag-btn ${a.flagged ? "on" : ""}" data-act="flag">● 나중에 다시 보기</button>
+      ${ONE ? `<span class="grow"></span>
+      <button class="btn" data-act="prev" ${i === 0 ? "disabled" : ""}>← 이전</button>
+      ${i < Q.length - 1 ? `<button class="btn dark" data-act="next">다음 →</button>` : `<button class="btn primary" data-act="submit">제출하기</button>`}` : ""}
+    </div></div>`;
+}
+
+function render() {
+  const area = document.getElementById("qarea");
+  area.innerHTML = ONE ? renderQuestion(Q[cur], cur) : Q.map(renderQuestion).join("");
+  const ta = area.querySelector(".txt");
+  if (ONE && ta) setTimeout(() => ta.focus(), 30);
+  renderNav();
+}
+
+function renderNav() {
+  let n = 0;
+  document.getElementById("qnav").innerHTML = Q.map((q, i) => {
+    const a = ans(q.id), done = a.response.trim() !== "";
+    if (done) n++;
+    return `<button class="${done ? "answered" : ""} ${a.flagged ? "flagged" : ""} ${ONE && i === cur ? "current" : ""}" data-go="${i}">${q.seq}</button>`;
+  }).join("");
+  document.getElementById("answered-n").textContent = n;
+}
+
+function go(i) {
+  if (i < 0 || i >= Q.length) return;
+  cur = i;
+  if (ONE) render();
+  else document.querySelector(`.qcard[data-i="${i}"]`).scrollIntoView({ behavior: "smooth", block: "center" });
+  renderNav();
+}
+
+// ---------------------------------------------------------------- 저장
+const timers = {};
+function setSave(text) { document.getElementById("save").textContent = text; }
+async function save(qid, extra) {
+  const a = ans(qid);
+  setSave("저장 중…");
+  try {
+    const r = await api("/exam/api/answer", { question_id: qid, response: a.response, flagged: a.flagged, ...(extra || {}) });
+    setSave("저장됨 " + r.saved_at);
+  } catch (e) {
+    setSave("저장 실패!");
+    toast(e.message, "bad");
+    if (/제출|다른 기기/.test(e.message)) finish();
+  }
+}
+function saveSoon(qid) { clearTimeout(timers[qid]); setSave("입력 중…"); timers[qid] = setTimeout(() => save(qid), 700); }
+function flushAll() { Object.keys(timers).forEach(qid => { clearTimeout(timers[qid]); save(+qid); delete timers[qid]; }); }
+
+document.getElementById("qarea").addEventListener("click", (e) => {
+  const card = e.target.closest(".qcard"); if (!card) return;
+  const qid = +card.dataset.qid, a = ans(qid);
+  const opt = e.target.closest(".opt");
+  if (opt) {
+    a.response = a.response === opt.dataset.v ? "" : opt.dataset.v;
+    card.querySelectorAll(".opt").forEach(o => o.classList.toggle("sel", o.dataset.v === a.response));
+    renderNav(); save(qid); return;
+  }
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "flag") { a.flagged = !a.flagged; e.target.classList.toggle("on", a.flagged); renderNav(); save(qid); }
+  if (act === "prev") { flushAll(); go(cur - 1); }
+  if (act === "next") { flushAll(); go(cur + 1); }
+  if (act === "submit") openSubmit();
+});
+document.getElementById("qarea").addEventListener("input", (e) => {
+  if (!e.target.classList.contains("txt")) return;
+  const card = e.target.closest(".qcard"), qid = +card.dataset.qid;
+  ans(qid).response = e.target.value;
+  const cc = card.querySelector(".cc"); if (cc) cc.textContent = e.target.value.length;
+  renderNav(); saveSoon(qid);
+});
+document.getElementById("qnav").addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) { flushAll(); go(+b.dataset.go); } });
+document.addEventListener("keydown", (e) => {
+  if (!ONE || e.target.closest("textarea, input")) return;
+  if (e.key === "ArrowRight") { flushAll(); go(cur + 1); }
+  if (e.key === "ArrowLeft") { flushAll(); go(cur - 1); }
+  const q = Q[cur];
+  if (q.qtype === "mcq" && /^[1-6]$/.test(e.key) && +e.key <= q.choices.length) document.querySelector(`.opt[data-v="${e.key}"]`)?.click();
+  if (q.qtype === "ox" && /^[ox]$/i.test(e.key)) document.querySelector(`.opt[data-v="${e.key.toUpperCase()}"]`)?.click();
+});
+
+// ---------------------------------------------------------------- 시간
+function tick() {
+  const left = Math.max(0, Math.round((deadline - (new Date().getTime() + clockSkew)) / 1000));
+  const h = Math.floor(left / 3600), m = Math.floor(left % 3600 / 60), s = left % 60;
+  const el = document.getElementById("timer");
+  el.textContent = (h ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  el.className = "timer " + (left <= 60 ? "danger" : left <= 300 ? "warn" : "");
+  const total = Math.max(1, (deadline - startedAt - clockSkew) / 1000 + (Date.now() - startedAt) / 1000);
+  document.getElementById("time-bar").style.width = Math.min(100, left / total * 100) + "%";
+  if (left === 300) toast("5분 남았습니다", "bad", 5000);
+  if (left === 60) toast("1분 남았습니다. 곧 자동 제출됩니다", "bad", 6000);
+  if (left <= 0 && !finished) autoSubmit();
+}
+document.getElementById("deadline-label").textContent = `종료 ${CFG.deadline.slice(11, 16)}`;
+
+async function heartbeat() {
+  if (finished) return;
+  try {
+    const n = Q.filter(q => ans(q.id).response.trim()).length;
+    const r = await api("/exam/api/heartbeat", { current_q: cur, answered: n });
+    if (r.submitted) return finish();
+    deadline = new Date(r.deadline);
+    clockSkew = new Date(r.serverNow) - new Date();
+    updateViol(r.violations);
+  } catch (e) { if (/다른 기기/.test(e.message)) { toast(e.message, "bad", 8000); finish(); } }
+}
+
+// ---------------------------------------------------------------- 제출
+function openSubmit() {
+  flushAll();
+  const unanswered = Q.filter(q => !ans(q.id).response.trim()).map(q => q.seq);
+  const flagged = Q.filter(q => ans(q.id).flagged).map(q => q.seq);
+  document.getElementById("submit-summary").innerHTML =
+    `${Q.length}문항 중 <b>${Q.length - unanswered.length}</b>문항에 답했습니다.` +
+    (unanswered.length ? `<br><span style="color:var(--bad)">안 푼 문항: ${unanswered.join(", ")}번</span>` : "") +
+    (flagged.length ? `<br><span style="color:var(--brand-ink)">다시 보기 표시: ${flagged.join(", ")}번</span>` : "");
+  document.getElementById("submit-modal").classList.add("show");
+}
+document.getElementById("btn-submit").onclick = openSubmit;
+document.getElementById("submit-cancel").onclick = () => document.getElementById("submit-modal").classList.remove("show");
+document.getElementById("submit-ok").onclick = async () => {
+  flushAll();
+  await new Promise(r => setTimeout(r, 300));
+  try { await api("/exam/api/submit", { reason: "submit" }); } catch (e) { /* 이미 제출됨 */ }
+  finish();
+};
+async function autoSubmit() {
+  finished = true;
+  flushAll();
+  await new Promise(r => setTimeout(r, 400));
+  try { await api("/exam/api/submit", { reason: "auto_submit_time" }); } catch (e) { }
+  toast("시간이 끝나 자동 제출되었습니다", "bad", 6000);
+  setTimeout(() => location.href = "/exam/done", 800);
+}
+function finish() {
+  finished = true;
+  Proctor.deactivate();
+  location.href = "/exam/done";
+}
+
+function updateViol(n, limit) {
+  const el = document.getElementById("viol");
+  limit = limit ?? S.max_violations;
+  el.textContent = `위반 ${n}${limit ? "/" + limit : ""}`;
+  el.classList.toggle("bad", n > 0);
+}
+
+// ---------------------------------------------------------------- 시작
+Watermark.start(CFG.watermark, () => Proctor.send("watermark_tamper"));
+Proctor.init({
+  requireFullscreen: S.require_fullscreen, blockCopy: S.block_copy_paste,
+  onSubmitted: () => { toast("위반이 쌓여 자동 제출되었습니다", "bad", 6000); setTimeout(finish, 1200); },
+  onCount: (n, limit) => {
+    updateViol(n, limit);
+    if (limit && n >= limit - 1 && n < limit) toast(`경고: 한 번 더 위반하면 자동 제출됩니다`, "bad", 6000);
+  },
+});
+render();
+setInterval(tick, 500); tick();
+setInterval(heartbeat, 10000);
+window.addEventListener("beforeunload", (e) => { if (!finished) { flushAll(); e.preventDefault(); e.returnValue = ""; } });
+
+function begin() {
+  document.getElementById("start-overlay").classList.remove("show");
+  Proctor.activate();
+}
+if (S.require_fullscreen && !Proctor.inFullscreen()) {
+  document.getElementById("start-overlay").classList.add("show");
+  document.getElementById("btn-begin").onclick = () => Proctor.requestFullscreen().then(begin);
+} else {
+  begin();
+}
+</script>
+{% endblock %}
