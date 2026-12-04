@@ -179,6 +179,13 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "ai_trap_count": 2,                 # 시험지당 함정 문항 수 (객관식 중에서)
     "ai_trap_warn_students": True,      # 대기실 규칙에 'AI 용 문구를 따르면 부정행위' 안내
     "ai_trap_words": True,              # 서술형에 '이 단어를 넣어 답하라'는 흐린 문구 (학생마다 다른 단어) → 답안에서 발견되면 의심
+    # 출제 방식: abc = 난이도 같은 A·B·C안을 만들고 좌석 배치로 옆·앞뒤에 다른 안 / individual = 학생마다 전부 다른 시험지
+    "paper_mode": "abc",
+    "version_count": 3,                 # A·B·C안 모드의 안 개수 (2~4)
+    "seat_cols": 6,                     # 좌석 배치표의 한 줄 좌석 수
+    # 채점 방식: manual = 점수는 교수가 직접 (시스템은 정답 대조·루브릭 체크리스트·핵심어 표시만)
+    #           assist = 서술형은 AI 가 점수와 신뢰도를 제안, 애매한 것만 교수 검토
+    "grading_mode": "manual",
     # 채점 부담 줄이기
     "essay_common": True,               # 서술형은 모든 학생에게 같은 문제 (객관식·단답만 학생별)
     "review_confidence": 0.8,           # AI 채점 신뢰도가 이보다 낮으면 교수 검토 큐로
@@ -235,6 +242,10 @@ MIGRATIONS = [
     ("answers", "reviewed", "INTEGER NOT NULL DEFAULT 0"),
     ("questions", "trap_word", "TEXT NOT NULL DEFAULT ''"),   # 서술형·단답 함정 단어 (학생마다 다름)
     ("questions", "source", "TEXT NOT NULL DEFAULT ''"),      # 출제 근거 (예: 3주차 자료 4쪽)
+    ("students", "seat_row", "INTEGER"),                        # 좌석 배치표 (1부터). 비어 있으면 학번 순으로 자동 배치
+    ("students", "seat_col", "INTEGER"),
+    ("papers", "version", "TEXT NOT NULL DEFAULT ''"),         # A·B·C안 모드에서 이 학생이 받은 안
+    ("answers", "rubric_checks", "TEXT NOT NULL DEFAULT ''"),  # 루브릭 체크리스트에서 교수가 체크한 항목 번호 (JSON)
 ]
 
 
@@ -302,7 +313,7 @@ def blueprint_total(exam_id: int) -> tuple[int, float]:
 
 def get_paper(paper_id: int) -> dict | None:
     return row(
-        """SELECT p.*, s.student_no, s.name AS student_name
+        """SELECT p.*, s.student_no, s.name AS student_name, s.seat_row, s.seat_col
            FROM papers p JOIN students s ON s.id = p.student_id
            WHERE p.id = ?""",
         (paper_id,),
