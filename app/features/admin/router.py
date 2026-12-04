@@ -1,4 +1,4 @@
-"""팀원1 · 교수 관리자 페이지
+"""시험 관리 (교수용)
 
 시험 목록 / 새 시험 / 시험 상세(기본정보·시간, 문항 구성, 강의자료·출제 지시, 학생 명단,
 워터마크·감독 설정) / 상태 변경 / 복제 / 삭제 / 학생 안내문 인쇄
@@ -32,7 +32,7 @@ PRESETS = {
 BOOL_SETTINGS = [
     "watermark_enabled", "watermark_moving", "ai_notice_enabled", "require_fullscreen",
     "block_copy_paste", "one_question_at_a_time", "shuffle_choices", "show_score_after_submit",
-    "ai_trap_enabled", "ai_trap_warn_students", "essay_common",
+    "ai_trap_enabled", "ai_trap_words", "ai_trap_warn_students", "essay_common",
 ]
 
 
